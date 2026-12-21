@@ -1,6 +1,7 @@
 package com.nexora.connect
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -33,18 +34,25 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK) onVpnPermissionGranted?.invoke()
     }
 
+    private val prefs by lazy {
+        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedSubUrl = prefs.getString("sub_url", "") ?: ""
+
         setContent {
             val scope = rememberCoroutineScope()
-            var subUrl by remember { mutableStateOf("") }
+            var subUrl by remember { mutableStateOf(savedSubUrl) }
+            var demoMode by remember { mutableStateOf(true) }
             var isConnected by remember { mutableStateOf(false) }
             var statusMessage by remember { mutableStateOf("Listo para configurar") }
             var userInfoHeader by remember { mutableStateOf("Sin suscripcion cargada") }
 
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFFA855F7),
+                    primary = Color(0xFF4A85F7),
                     background = Color(0xFF050507),
                     surface = Color(0xFF0D0D11),
                     onPrimary = Color.White,
@@ -53,7 +61,10 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Box(
-                    modifier = Modifier.fillMaxSize().background(Color(0xFF050507)).padding(24.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF050507))
+                        .padding(24.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -61,19 +72,83 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("NEXORA CONNECT", color = Color(0xFFA855F7), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                        Text(if (isConnected) "Conectado" else "Desconectado", color = if (isConnected) Color(0xFF4ADE80) else Color(0xFFF7F7FB), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "NEXORA CONNECT",
+                            color = Color(0xFF4A85F7),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.5.sp
+                        )
+                        Text(
+                            if (isConnected) "Conectado" else "Desconectado",
+                            color = if (isConnected) Color(0xFF4ADE80) else Color(0xFFF87171),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         Card(
-                            modifier = Modifier.fillMaxWidth().border(1.dp, Color(0xFF27212E), RoundedCornerShape(16.dp)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0xFF27272E), RoundedCornerShape(16.dp)),
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0D11)),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Link de suscripcion (Marzban)", color = Color(0xFFBBBBBB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                OutlinedTextField(value = subUrl, onValueChange = { subUrl = it }, placeholder = { Text("https://tu-vps/sub/...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Modo Demo (sin VPS)",
+                                        color = Color(0xFFE4E4E7),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Switch(
+                                        checked = demoMode,
+                                        onCheckedChange = { enabled ->
+                                            demoMode = enabled
+                                            statusMessage = if (enabled) {
+                                                "Modo demo activo"
+                                            } else {
+                                                "Modo servidor real (Marzban)"
+                                            }
+                                        }
+                                    )
+                                }
+
+                                Text(
+                                    "Link de suscripcion (Marzban)",
+                                    color = Color(0xFFE4E4E7),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedTextField(
+                                    value = subUrl,
+                                    onValueChange = {
+                                        subUrl = it
+                                        prefs.edit().putString("sub_url", it.trim()).apply()
+                                    },
+                                    placeholder = { Text("https://tu-vps/sub/token") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
                                 Button(
                                     onClick = {
-                                        if (subUrl.isBlank()) { statusMessage = "Pega un link valido primero."; return@Button }
+                                        if (demoMode) {
+                                            userInfoHeader = "DEMO | Plan 30d | 18.4 GB / 100 GB usados"
+                                            statusMessage = "Suscripcion demo cargada"
+                                            return@Button
+                                        }
+                                        if (subUrl.isBlank()) {
+                                            statusMessage = "Pega un link valido primero."
+                                            return@Button
+                                        }
                                         statusMessage = "Consultando panel..."
                                         scope.launch {
                                             userInfoHeader = fetchSubscriptionInfo(subUrl.trim())
@@ -82,34 +157,65 @@ class MainActivity : ComponentActivity() {
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24242C))
-                                ) { Text("Actualizar consumo y vencimiento") }
-                                Text(userInfoHeader, color = Color(0xFFA855F7), fontSize = 12.sp)
+                                ) {
+                                    Text("Actualizar consumo y vencimiento")
+                                }
+
+                                Text(userInfoHeader, color = Color(0xFF4A85F7), fontSize = 12.sp)
                             }
                         }
+
                         Button(
                             onClick = {
                                 if (!isConnected) {
                                     val prepareIntent = VpnService.prepare(this@MainActivity)
                                     val launchVpn = {
-                                        startService(Intent(this@MainActivity, NexoraVpnService::class.java).setAction(NexoraVpnService.ACTION_CONNECT))
-                                        isConnected = true
-                                        statusMessage = "Interfaz VPN iniciada (falta nucleo Xray para trafico real)"
+                                        if (demoMode) {
+                                            isConnected = true
+                                            statusMessage = "Demo conectada (sin trafico real)"
+                                        } else {
+                                            val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
+                                                action = "com.nexora.connect.START"
+                                                putExtra("sub_url", subUrl.trim())
+                                            }
+                                            startService(intent)
+                                            isConnected = true
+                                            statusMessage = "Servicio VPN iniciado (pendiente core)"
+                                        }
                                     }
                                     if (prepareIntent != null) {
                                         onVpnPermissionGranted = launchVpn
                                         vpnPermissionLauncher.launch(prepareIntent)
-                                    } else launchVpn()
+                                    } else {
+                                        launchVpn()
+                                    }
                                 } else {
-                                    startService(Intent(this@MainActivity, NexoraVpnService::class.java).setAction(NexoraVpnService.ACTION_DISCONNECT))
+                                    if (!demoMode) {
+                                        val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
+                                            action = "com.nexora.connect.STOP"
+                                        }
+                                        startService(intent)
+                                    }
                                     isConnected = false
                                     statusMessage = "Servicio detenido"
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = if (isConnected) Color(0xFF3F3F46) else Color(0xFF9333EA))
-                        ) { Text(if (isConnected) "DESCONECTAR" else "CONECTAR", fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp) }
-                        Text(statusMessage, color = Color(0xFF888888), fontSize = 12.sp)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isConnected) Color(0xFFEF4444) else Color(0xFF4A85F7)
+                            )
+                        ) {
+                            Text(
+                                if (isConnected) "DESCONECTAR" else "CONECTAR",
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                        }
+
+                        Text(statusMessage, color = Color(0xFFA1A1AA), fontSize = 12.sp)
                     }
                 }
             }
@@ -119,7 +225,9 @@ class MainActivity : ComponentActivity() {
     private suspend fun fetchSubscriptionInfo(urlStr: String): String = withContext(Dispatchers.IO) {
         try {
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000; readTimeout = 8000; requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                requestMethod = "GET"
             }
             val code = conn.responseCode
             val userInfo = conn.getHeaderField("subscription-userinfo")
