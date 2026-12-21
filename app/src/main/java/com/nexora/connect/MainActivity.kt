@@ -53,17 +53,17 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(
                 colorScheme = darkColorScheme(
                     primary = Color(0xFF4A85F7),
-                    background = Color(0xFF050507),
+                    background = Color(0xFF050607),
                     surface = Color(0xFF0D0D11),
                     onPrimary = Color.White,
-                    onBackground = Color(0xFFF7F7FB),
-                    onSurface = Color(0xFFF7F7FB)
+                    onBackground = Color(0xFFF7F7F8),
+                    onSurface = Color(0xFFF7F7F8)
                 )
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF050507))
+                        .background(Color(0xFF050607))
                         .padding(24.dp)
                 ) {
                     Column(
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                         )
                         Text(
                             if (isConnected) "Conectado" else "Desconectado",
-                            color = if (isConnected) Color(0xFF4ADE80) else Color(0xFFF87171),
+                            color = if (isConnected) Color(0xFF4ADE80) else Color(0xFFFF8787),
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -110,12 +110,16 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Switch(
                                         checked = demoMode,
+                                        enabled = !isConnected,
                                         onCheckedChange = { enabled ->
                                             demoMode = enabled
-                                            statusMessage = if (enabled) {
-                                                "Modo demo activo"
+                                            if (enabled) {
+                                                statusMessage = "Modo demo activo"
                                             } else {
-                                                "Modo servidor real (Marzban)"
+                                                statusMessage = "Modo servidor real (Marzban)"
+                                                if (userInfoHeader.startsWith("DEMO")) {
+                                                    userInfoHeader = "Sin suscripcion cargada"
+                                                }
                                             }
                                         }
                                     )
@@ -175,7 +179,7 @@ class MainActivity : ComponentActivity() {
                                             statusMessage = "Demo conectada (sin trafico real)"
                                         } else {
                                             val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
-                                                action = "com.nexora.connect.START"
+                                                action = NexoraVpnService.ACTION_START
                                                 putExtra("sub_url", subUrl.trim())
                                             }
                                             startService(intent)
@@ -190,12 +194,10 @@ class MainActivity : ComponentActivity() {
                                         launchVpn()
                                     }
                                 } else {
-                                    if (!demoMode) {
-                                        val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
-                                            action = "com.nexora.connect.STOP"
-                                        }
-                                        startService(intent)
+                                    val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
+                                        action = NexoraVpnService.ACTION_STOP
                                     }
+                                    startService(intent)
                                     isConnected = false
                                     statusMessage = "Servicio detenido"
                                 }
