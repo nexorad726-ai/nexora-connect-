@@ -18,7 +18,21 @@ jobs:
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           mkdir -p "$SDK_DIR/licenses"
-          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses || true
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses
+      - name: Generate App Icons
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          SRC="app/src/main/icon_source.png"
+          if [ -f "$SRC" ]; then
+            rm -rf app/src/main/res/mipmap-anydpi-v26
+            for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+              DIR="app/src/main/res/mipmap-${pair%%:*}"
+              SIZE="${pair##*:}"
+              mkdir -p "$DIR"
+              convert "$SRC" -resize "${SIZE}x${SIZE}" -gravity center -background none -extent "${SIZE}x${SIZE}" "$DIR/ic_launcher.png"
+              cp "$DIR/ic_launcher.png" "$DIR/ic_launcher_round.png"
+            done
+          fi
       - name: Build Debug APK
         run: |
           gradle wrapper --gradle-version 8.7 --distribution-type bin
@@ -28,4 +42,3 @@ jobs:
         with:
           name: nexora-connect-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          
