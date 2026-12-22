@@ -69,17 +69,26 @@ class MainActivity : ComponentActivity() {
             }
 
             val scope = rememberCoroutineScope()
+            val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }
 
             var demoMode by remember { mutableStateOf(prefs.getBoolean("demo_mode", false)) }
-            var subscriptionInput by remember { mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432") }
+            var subscriptionInput by remember {
+                mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432")
+            }
             var isConnected by remember { mutableStateOf(prefs.getBoolean("is_connected", false)) }
             var activeUser by remember { mutableStateOf<UserConfig?>(null) }
             var activeServer by remember { mutableStateOf<ServerConfig?>(null) }
             var userInfoHeader by remember {
-                mutableStateOf(prefs.getString("user_info_header", "Sin suscripcion cargada") ?: "Sin suscripcion cargada")
+                mutableStateOf(
+                    prefs.getString("user_info_header", "Sin suscripcion cargada")
+                        ?: "Sin suscripcion cargada"
+                )
             }
             var statusMessage by remember {
-                mutableStateOf(prefs.getString("status_message", "Listo para conectar") ?: "Listo para conectar")
+                mutableStateOf(
+                    prefs.getString("status_message", "Listo para conectar")
+                        ?: "Listo para conectar"
+                )
             }
 
             fun startVpnWithConfig(query: String, server: ServerConfig?) {
@@ -132,9 +141,11 @@ class MainActivity : ComponentActivity() {
                     val demoServer = ServerConfig(
                         id = "demo-1",
                         name = "Demo Edge",
+                        group = "demo",
+                        protocolMode = "DEMO",
                         host = "127.0.0.1",
                         port = 443,
-                        protocolMode = "DEMO"
+                        status = "online"
                     )
                     activeUser = null
                     activeServer = demoServer
@@ -159,41 +170,59 @@ class MainActivity : ComponentActivity() {
 
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
-                        RemoteConfigClient.resolve(
-                            configUrl = NEXORA_CONFIG_URL,
-                            input = query
-                        )
+                        configClient.fetchConfig()
                     }
 
-                    result.onSuccess { resolved ->
-                        val user = resolved.user
-                        val server = resolved.server
+                    result.onSuccess { remoteConfig ->
+                        val matchedUser = remoteConfig.users.firstOrNull {
+                            it.username.equals(query, ignoreCase = true)
+                        }
 
-                        if (user != null && !user.active) {
-                            activeUser = user
+                        if (matchedUser == null) {
+                            activeUser = null
                             activeServer = null
-                            userInfoHeader = "Usuario ${user.code} inactivo o bloqueado"
-                            statusMessage = "Conexión bloqueada desde config remota"
-                            prefs.edit().putString("user_info_header", userInfoHeader).apply()
+                            userInfoHeader = "Sin suscripcion cargada"
+                            statusMessage = "Usuario '$query' no encontrado en config remota"
+                            prefs.edit()
+                                .putString("user_info_header", userInfoHeader)
+                                .putString("status_message", statusMessage)
+                                .apply()
                             return@onSuccess
                         }
 
-                        activeUser = user
-                        activeServer = server
+                        if (!matchedUser.status.equals("active", ignoreCase = true)) {
+                            activeUser = matchedUser
+                            activeServer = null
+                            userInfoHeader = "Usuario ${matchedUser.username} (${matchedUser.status})"
+                            statusMessage = "Conexión bloqueada desde config remota"
+                            prefs.edit()
+                                .putString("user_info_header", userInfoHeader)
+                                .putString("status_message", statusMessage)
+                                .apply()
+                            return@onSuccess
+                        }
 
-                        val userLabel = user?.code ?: "SUB"
-                        val serverLabel = server?.let { "${it.name} (${it.host}:${it.port})" } ?: "Sin servidor"
-                        val expLabel = user?.expiresAt?.takeIf { it.isNotBlank() } ?: "N/A"
+                        val assignedServer = remoteConfig.servers.firstOrNull {
+                            it.id.equals(matchedUser.assignedServerId, ignoreCase = true)
+                        } ?: remoteConfig.servers.firstOrNull()
 
-                        userInfoHeader = "$userLabel | $serverLabel | Vence: $expLabel"
-                        statusMessage = "Suscripción validada"
+                        activeUser = matchedUser
+                        activeServer = assignedServer
+
+                        val serverLabel = assignedServer?.let {
+                            "${it.name} (${it.host}:${it.port})"
+                        } ?: "Sin servidor"
+                        val expLabel = matchedUser.expiresAt.takeIf { it.isNotBlank() } ?: "N/A"
+
+                        userInfoHeader = "${matchedUser.username} | $serverLabel | Vence: $expLabel"
+                        statusMessage = "Suscripción validada (v${remoteConfig.version})"
                         prefs.edit()
                             .putString("user_info_header", userInfoHeader)
                             .putString("status_message", statusMessage)
                             .apply()
 
                         if (connectAfter) {
-                            startVpnWithConfig(query, server)
+                            startVpnWithConfig(query, assignedServer)
                         }
                     }.onFailure { err ->
                         activeUser = null
