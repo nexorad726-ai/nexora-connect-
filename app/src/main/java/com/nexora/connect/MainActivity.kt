@@ -99,15 +99,20 @@ class MainActivity : ComponentActivity() {
                         .apply()
                 }
 
-                val displayHost = if (demoMode) {
-                    "127.0.0.1:443"
-                } else {
-                    "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort.takeIf { it > 0 } ?: 443}"
+                val hasRealHost = config.serverHost.isNotBlank() &&
+                    !config.serverHost.equals("TU_IP_VPS_B5", ignoreCase = true) &&
+                    !config.serverHost.contains("TU_IP_VPS", ignoreCase = true)
+
+                val displayHost = when {
+                    demoMode -> "127.0.0.1:443"
+                    hasRealHost -> "${config.serverHost}:${config.serverPort.takeIf { it > 0 } ?: 443}"
+                    else -> "Sin host asignado"
                 }
-                val displayServer = if (demoMode) {
-                    "Demo Edge"
-                } else {
-                    config.serverName.ifBlank { "SERVIDOR B5" }
+
+                val displayServer = when {
+                    demoMode -> "Demo Edge"
+                    hasRealHost -> config.serverName.ifBlank { "Nodo VPS" }
+                    else -> "Sin servidor asignado"
                 }
 
                 Column(
@@ -124,14 +129,15 @@ class MainActivity : ComponentActivity() {
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (isConnected) "Conectado" else "Desconectado",
                         color = if (isConnected) Color(0xFF2ECC71) else Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.headlineSmall
                     )
-                    Spacer(Modifier.height(24.dp))
+
+                    Spacer(modifier = Modifier.height(24.dp))
 
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF161B24)),
@@ -164,7 +170,7 @@ class MainActivity : ComponentActivity() {
 
                             Text(
                                 text = "Link de suscripcion (Marzban) o usuario",
-                                color = Color(0xFFB0C2D1),
+                                color = Color(0xFF81C2F1),
                                 style = MaterialTheme.typography.bodySmall
                             )
 
@@ -190,9 +196,11 @@ class MainActivity : ComponentActivity() {
                                     scope.launch {
                                         statusNote = "Consultando suscripcion..."
                                         val result = SubscriptionParser.fetchAndParse(trimmed, config)
-                                        val hasRealHost = result.serverHost.isNotBlank()
+                                        val parsedRealHost = result.serverHost.isNotBlank() &&
+                                            !result.serverHost.equals("TU_IP_VPS_B5", ignoreCase = true) &&
+                                            !result.serverHost.contains("TU_IP_VPS", ignoreCase = true)
 
-                                        if (!demoMode && hasRealHost) {
+                                        if (!demoMode && !parsedRealHost) {
                                             demoMode = false
                                         }
 
@@ -223,24 +231,26 @@ class MainActivity : ComponentActivity() {
                             if (!demoMode) {
                                 Text(
                                     text = "Servidor asignado por suscripcion: $displayServer",
-                                    color = Color(0xFF81C2C1),
+                                    color = Color(0xFF81C2F1),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = if (demoMode) {
                             "Modo Demo | $displayServer ($displayHost) | Vence: $expiryText"
-                        } else {
+                        } else if (hasRealHost) {
                             "${subInput.ifBlank { "K5432" }} | $displayServer ($displayHost) | Vence: $expiryText"
+                        } else {
+                            "Sin servidor asignado | Carga un link de suscripcion"
                         },
-                        color = Color(0xFF8AA9FF),
+                        color = Color(0xFFAAABFF),
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
                         onClick = {
@@ -254,21 +264,26 @@ class MainActivity : ComponentActivity() {
                                 val looksLikePlaceholder =
                                     trimmed.isBlank() || trimmed.equals("K5432", ignoreCase = true)
 
-                                if (!demoMode && looksLikePlaceholder && config.serverHost.isBlank()) {
+                                if (!demoMode && looksLikePlaceholder && !hasRealHost) {
                                     statusNote = "Carga una suscripcion o activa Modo Demo"
                                     saveCache(expiryText, usageText, statusNote, active = false)
                                     return@Button
                                 }
 
                                 val updated = config.copy(
-                                    subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl
+                                    subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl,
+                                    serverHost = if (demoMode) "" else config.serverHost
                                 )
                                 VpnConfigPrefs.write(this@MainActivity, updated)
                                 config = updated
                                 requestStartVpn(updated) { granted ->
                                     if (granted) {
                                         isConnected = true
-                                        statusNote = "Servicio VPN iniciado (pendiente core)"
+                                        statusNote = if (demoMode) {
+                                            "Modo Demo activo"
+                                        } else {
+                                            "Iniciando tunel VPN..."
+                                        }
                                     } else {
                                         isConnected = false
                                         statusNote = "Permiso VPN cancelado"
@@ -292,13 +307,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = statusNote,
                         color = Color(0xFFB0C2D1),
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Consumo: $usageText",
                         color = Color(0xFF8D99AE),
