@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -126,17 +128,12 @@ class MainActivity : ComponentActivity() {
             }
             var activeUser by remember { mutableStateOf<UserConfig?>(null) }
             var activeServer by remember { mutableStateOf<ServerConfig?>(null) }
+            var availableServers by remember { mutableStateOf<List<ServerConfig>>(emptyList()) }
             var userInfoHeader by remember {
-                mutableStateOf(
-                    prefs.getString("user_info_header", "Sin suscripcion cargada")
-                        ?: "Sin suscripcion cargada"
-                )
+                mutableStateOf(prefs.getString("user_info_header", "Sin suscripcion cargada") ?: "Sin suscripcion cargada")
             }
             var statusMessage by remember {
-                mutableStateOf(
-                    prefs.getString("status_message", "Listo para conectar")
-                        ?: "Listo para conectar"
-                )
+                mutableStateOf(prefs.getString("status_message", "Listo para conectar") ?: "Listo para conectar")
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -158,21 +155,21 @@ class MainActivity : ComponentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            fun startVpnWithConfig(query: String, server: ServerConfig?) {
+            fun startVpnWithConfig(query: String, server: ServerConfig) {
                 val resolvedSubUrl = query.ifBlank { activeUser?.subUrl.orEmpty() }
-                val launch = {
+                val launch: () -> Unit = {
                     val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
                         action = NexoraVpnService.ACTION_START
                         putExtra("sub_url", resolvedSubUrl)
-                        putExtra("server_id", server?.id.orEmpty())
-                        putExtra("server_name", server?.name.orEmpty())
-                        putExtra("server_host", server?.host.orEmpty())
-                        putExtra("server_port", server?.port ?: 443)
-                        putExtra("protocol_mode", server?.protocolMode.orEmpty())
-                        putExtra("server_sni", server?.sni.orEmpty())
-                        putExtra("server_public_key", server?.publicKey.orEmpty())
-                        putExtra("server_short_id", server?.shortId.orEmpty())
-                        putExtra("server_path", server?.path.orEmpty())
+                        putExtra("server_id", server.id)
+                        putExtra("server_name", server.name)
+                        putExtra("server_host", server.host)
+                        putExtra("server_port", server.port)
+                        putExtra("protocol_mode", server.protocolMode)
+                        putExtra("server_sni", server.sni)
+                        putExtra("server_public_key", server.publicKey)
+                        putExtra("server_short_id", server.shortId)
+                        putExtra("server_path", server.path)
                     }
                     ContextCompat.startForegroundService(this@MainActivity, intent)
                     isConnected = true
@@ -221,6 +218,7 @@ class MainActivity : ComponentActivity() {
                     )
                     activeUser = null
                     activeServer = demoServer
+                    availableServers = listOf(demoServer)
                     userInfoHeader = "Modo Demo | Demo Edge (127.0.0.1:443)"
                     statusMessage = "Configuracion demo cargada"
                     prefs.edit().putString("user_info_header", userInfoHeader).apply()
@@ -233,6 +231,7 @@ class MainActivity : ComponentActivity() {
                 if (query.isBlank()) {
                     activeUser = null
                     activeServer = null
+                    availableServers = emptyList()
                     userInfoHeader = "Sin suscripcion cargada"
                     statusMessage = "Ingresa un usuario o link de suscripcion"
                     return
@@ -248,6 +247,7 @@ class MainActivity : ComponentActivity() {
                     result.onSuccess { remoteConfig ->
                         val usersList: List<UserConfig> = remoteConfig.users
                         val serversList: List<ServerConfig> = remoteConfig.servers
+                        availableServers = serversList
 
                         val matchedUser: UserConfig? = usersList.firstOrNull {
                             it.username.equals(query, ignoreCase = true)
@@ -283,9 +283,16 @@ class MainActivity : ComponentActivity() {
                         } ?: serversList.firstOrNull()
 
                         activeUser = matchedUser
-                        activeServer = assignedServer
+                        activeServer = if (matchedUser.allowManualSwitch && activeServer != null &&
+                            serversList.any { it.id.equals(activeServer?.id, ignoreCase = true) }
+                        ) {
+                            activeServer
+                        } else {
+                            assignedServer
+                        }
 
-                        val serverLabel = assignedServer?.let {
+                        val chosenServer = activeServer
+                        val serverLabel = chosenServer?.let {
                             "${it.name} (${it.host}:${it.port})"
                         } ?: "Sin servidor"
                         val expLabel = matchedUser.expiresAt.ifBlank { "N/A" }
@@ -297,12 +304,13 @@ class MainActivity : ComponentActivity() {
                             .putString("status_message", statusMessage)
                             .apply()
 
-                        if (connectAfter) {
-                            startVpnWithConfig(query, assignedServer)
+                        if (connectAfter && chosenServer != null) {
+                            startVpnWithConfig(query, chosenServer)
                         }
                     }.onFailure { err ->
                         activeUser = null
                         activeServer = null
+                        availableServers = emptyList()
                         userInfoHeader = "Sin suscripcion cargada"
                         statusMessage = "${err.javaClass.simpleName}: ${err.message ?: "error sin detalle"}"
                         prefs.edit()
@@ -327,6 +335,16 @@ class MainActivity : ComponentActivity() {
                 },
                 subscriptionInput = subscriptionInput,
                 onSubscriptionInputChange = { subscriptionInput = it },
+                servers = availableServers,
+                selectedServer = activeServer,
+                allowManualSwitch = activeUser?.allowManualSwitch == true,
+                onSelectServer = { chosen ->
+                    activeServer = chosen
+                    val expLabel = activeUser?.expiresAt?.ifBlank { "N/A" } ?: "N/A"
+                    val userLabel = activeUser?.username ?: "Demo"
+                    userInfoHeader = "$userLabel | ${chosen.name} (${chosen.host}:${chosen.port}) | Vence: $expLabel"
+                    prefs.edit().putString("user_info_header", userInfoHeader).apply()
+                },
                 isConnected = isConnected,
                 canConnect = canConnect,
                 userInfoHeader = userInfoHeader,
@@ -368,6 +386,10 @@ private fun NexoraConnectScreen(
     onDemoModeChange: (Boolean) -> Unit,
     subscriptionInput: String,
     onSubscriptionInputChange: (String) -> Unit,
+    servers: List<ServerConfig>,
+    selectedServer: ServerConfig?,
+    allowManualSwitch: Boolean,
+    onSelectServer: (ServerConfig) -> Unit,
     isConnected: Boolean,
     canConnect: Boolean,
     userInfoHeader: String,
@@ -383,7 +405,9 @@ private fun NexoraConnectScreen(
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -397,7 +421,7 @@ private fun NexoraConnectScreen(
 
             Text(
                 text = if (isConnected) "Conectado" else "Desconectado",
-                color = if (isConnected) Color(0xFF2ECC71) else Color(0xFFB0B8C4),
+                color = if (isConnected) Color(0xFF2ECC71) else Color(0xFFB0BEC5),
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -410,7 +434,7 @@ private fun NexoraConnectScreen(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF10141D)),
                 border = BorderStroke(1.dp, Color(0xFF222A3A))
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -432,7 +456,7 @@ private fun NexoraConnectScreen(
 
                     Text(
                         text = "Link de suscripcion (Marzban) o usuario",
-                        color = Color(0xFFB0B8C4),
+                        color = Color(0xFFB0BEC5),
                         fontSize = 13.sp
                     )
 
@@ -470,15 +494,51 @@ private fun NexoraConnectScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = userInfoHeader,
-                        color = Color(0xFF6C9EFF),
-                        fontSize = 14.sp
-                    )
+                    if (!demoMode && servers.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        if (allowManualSwitch) {
+                            Text(
+                                text = "Seleccionar servidor",
+                                color = Color(0xFFB0BEC5),
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            servers.forEach { srv ->
+                                val isSelected = srv.id.equals(selectedServer?.id, ignoreCase = true)
+                                Button(
+                                    onClick = { onSelectServer(srv) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSelected) Color(0xFF1D4ED8) else Color(0xFF1A202C)
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (isSelected) "✓ ${srv.name} (${srv.status})" else "${srv.name} (${srv.status})",
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        } else if (selectedServer != null) {
+                            Text(
+                                text = "Servidor asignado por suscripcion: ${selectedServer.name}",
+                                color = Color(0xFFB0BEC5),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = userInfoHeader,
+                color = Color(0xFF69CEFF),
+                fontSize = 14.sp
+            )
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -490,9 +550,9 @@ private fun NexoraConnectScreen(
                     .height(54.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isConnected) Color(0xFFE0535F) else Color(0xFF2ECC71),
-                    disabledContainerColor = Color(0xFF2A303E),
-                    disabledContentColor = Color(0xFF7C8594)
+                    containerColor = if (isConnected) Color(0xFFD9534F) else Color(0xFF2ECC71),
+                    disabledContainerColor = Color(0xFF2A363E),
+                    disabledContentColor = Color(0xFF7C858E)
                 )
             ) {
                 Text(
@@ -507,7 +567,7 @@ private fun NexoraConnectScreen(
 
             Text(
                 text = statusMessage,
-                color = Color(0xFFB0B8C4),
+                color = Color(0xFFB0BEC5),
                 fontSize = 13.sp
             )
         }
