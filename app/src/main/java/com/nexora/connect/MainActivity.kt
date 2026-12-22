@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity() {
             )
 
             MaterialTheme(colorScheme = darkScheme) {
+                val scope = rememberCoroutineScope()
+
                 var config by remember { mutableStateOf(initialConfig) }
                 var demoMode by remember { mutableStateOf(initialConfig.serverHost.isBlank()) }
                 var subInput by remember { mutableStateOf(initialConfig.subUrl.ifBlank { "K5432" }) }
@@ -52,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 var expiryText by remember { mutableStateOf("2027-01-31") }
                 var usageText by remember { mutableStateOf("--") }
 
-                val displayHost = if (demoMode) "127.0.0.1:443" else "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort}"
+                val displayHost = if (demoMode) "127.0.0.1:443" else "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort.takeIf { it > 0 } ?: 443}"
                 val displayServer = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
 
                 Column(
@@ -97,14 +100,18 @@ class MainActivity : ComponentActivity() {
                                     checked = demoMode,
                                     onCheckedChange = { enabled ->
                                         demoMode = enabled
-                                        statusNote = if (enabled) "Configuracion demo cargada" else "Suscripcion validada (v1)"
+                                        statusNote = if (enabled) {
+                                            "Configuracion demo cargada"
+                                        } else {
+                                            "Suscripcion validada (v1)"
+                                        }
                                     }
                                 )
                             }
 
                             Text(
                                 text = "Link de suscripcion (Marzban) o usuario",
-                                color = Color(0xFFB8C2D1),
+                                color = Color(0xFFB0C2D1),
                                 style = MaterialTheme.typography.bodySmall
                             )
 
@@ -117,15 +124,25 @@ class MainActivity : ComponentActivity() {
 
                             Button(
                                 onClick = {
-                                    val updated = config.copy(
-                                        subUrl = subInput.trim(),
-                                        serverName = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
-                                    )
-                                    VpnConfigPrefs.write(this@MainActivity, updated)
-                                    config = updated
-                                    expiryText = "2027-01-31"
-                                    usageText = if (demoMode) "Ilimitado (Demo)" else "Pendiente API"
-                                    statusNote = if (demoMode) "Configuracion demo cargada" else "Suscripcion validada (v1)"
+                                    scope.launch {
+                                        statusNote = "Consultando suscripcion..."
+                                        val result = SubscriptionParser.fetchAndParse(subInput, config)
+                                        val updated = config.copy(
+                                            subUrl = subInput.trim(),
+                                            serverName = if (demoMode) "Demo Edge" else result.serverName,
+                                            serverHost = if (demoMode) "" else result.serverHost,
+                                            serverPort = if (demoMode) 443 else result.serverPort
+                                        )
+                                        VpnConfigPrefs.write(this@MainActivity, updated)
+                                        config = updated
+                                        expiryText = if (demoMode) "2027-01-31" else result.expiryText
+                                        usageText = if (demoMode) "Ilimitado (Demo)" else result.usageText
+                                        statusNote = if (demoMode) {
+                                            "Configuracion demo cargada"
+                                        } else {
+                                            result.statusNote
+                                        }
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252C3A)),
                                 modifier = Modifier.fillMaxWidth()
@@ -136,7 +153,7 @@ class MainActivity : ComponentActivity() {
                             if (!demoMode) {
                                 Text(
                                     text = "Servidor asignado por suscripcion: $displayServer",
-                                    color = Color(0xFFB8C2D1),
+                                    color = Color(0xFF81C2C1),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -144,17 +161,15 @@ class MainActivity : ComponentActivity() {
                     }
 
                     Spacer(Modifier.height(16.dp))
-
                     Text(
                         text = if (demoMode) {
                             "Modo Demo | $displayServer ($displayHost) | Vence: $expiryText"
                         } else {
                             "${subInput.ifBlank { "K5432" }} | $displayServer ($displayHost) | Vence: $expiryText"
                         },
-                        color = Color(0xFF6AA9FF),
+                        color = Color(0xFF8AA9FF),
                         style = MaterialTheme.typography.bodySmall
                     )
-
                     Spacer(Modifier.height(16.dp))
 
                     Button(
@@ -190,7 +205,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = statusNote,
-                        color = Color(0xFFB8C2D1),
+                        color = Color(0xFFB0C2D1),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(Modifier.height(4.dp))
