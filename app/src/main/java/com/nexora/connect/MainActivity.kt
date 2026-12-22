@@ -283,6 +283,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val canConnect = demoMode || isConnected || (
+                activeUser != null &&
+                    activeServer != null &&
+                    validateSubscription(activeUser!!).allowed
+                )
+
             NexoraConnectScreen(
                 demoMode = demoMode,
                 onDemoModeChange = { enabled ->
@@ -292,6 +298,7 @@ class MainActivity : ComponentActivity() {
                 subscriptionInput = subscriptionInput,
                 onSubscriptionInputChange = { subscriptionInput = it },
                 isConnected = isConnected,
+                canConnect = canConnect,
                 userInfoHeader = userInfoHeader,
                 statusMessage = statusMessage,
                 onRefreshClick = { refreshSubscription(subscriptionInput, connectAfter = false) },
@@ -332,6 +339,7 @@ private fun NexoraConnectScreen(
     subscriptionInput: String,
     onSubscriptionInputChange: (String) -> Unit,
     isConnected: Boolean,
+    canConnect: Boolean,
     userInfoHeader: String,
     statusMessage: String,
     onRefreshClick: () -> Unit,
@@ -446,12 +454,15 @@ private fun NexoraConnectScreen(
 
             Button(
                 onClick = onToggleConnection,
+                enabled = canConnect,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isConnected) Color(0xFFE04F5F) else Color(0xFF2ECC71)
+                    containerColor = if (isConnected) Color(0xFFE04F5F) else Color(0xFF2ECC71),
+                    disabledContainerColor = Color(0xFF2A303E),
+                    disabledContentColor = Color(0xFF7C8594)
                 )
             ) {
                 Text(
