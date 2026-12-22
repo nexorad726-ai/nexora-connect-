@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingConfig: VpnServerConfig? = null
     private var onPermissionResult: ((Boolean) -> Unit)? = null
+    private var externalConnectedState by mutableStateOf(false)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -38,10 +39,17 @@ class MainActivity : ComponentActivity() {
         onPermissionResult = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        val cachePrefs = getSharedPreferences("nexora_ui_cache", Context.MODE_PRIVATE)
+        externalConnectedState = cachePrefs.getBoolean("vpn_active", false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialConfig = VpnConfigPrefs.read(this)
         val cachePrefs = getSharedPreferences("nexora_ui_cache", Context.MODE_PRIVATE)
+        externalConnectedState = cachePrefs.getBoolean("vpn_active", false)
 
         setContent {
             val darkScheme = darkColorScheme(
@@ -56,9 +64,7 @@ class MainActivity : ComponentActivity() {
                 var config by remember { mutableStateOf(initialConfig) }
                 var demoMode by remember { mutableStateOf(initialConfig.serverHost.isBlank()) }
                 var subInput by remember { mutableStateOf(initialConfig.subUrl.ifBlank { "K5432" }) }
-                var isConnected by remember {
-                    mutableStateOf(cachePrefs.getBoolean("vpn_active", false))
-                }
+                var isConnected by remember { mutableStateOf(externalConnectedState) }
                 var statusNote by remember {
                     mutableStateOf(
                         cachePrefs.getString("status_note", "Configuracion cargada")
@@ -74,12 +80,17 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(cachePrefs.getString("usage_text", "--") ?: "--")
                 }
 
+                LaunchedEffect(externalConnectedState) {
+                    isConnected = externalConnectedState
+                }
+
                 fun saveCache(
                     expiry: String,
                     usage: String,
                     note: String,
                     active: Boolean = isConnected
                 ) {
+                    externalConnectedState = active
                     cachePrefs.edit()
                         .putString("expiry_text", expiry)
                         .putString("usage_text", usage)
@@ -167,7 +178,10 @@ class MainActivity : ComponentActivity() {
                             Button(
                                 onClick = {
                                     val trimmed = subInput.trim()
-                                    if (!demoMode && (trimmed.isBlank() || trimmed.equals("K5432", ignoreCase = true))) {
+                                    val looksLikePlaceholder =
+                                        trimmed.isBlank() || trimmed.equals("K5432", ignoreCase = true)
+
+                                    if (!demoMode && looksLikePlaceholder) {
                                         statusNote = "Ingresa un link http(s) o nodo (vless://, trojan://...)"
                                         saveCache(expiryText, usageText, statusNote)
                                         return@Button
@@ -176,6 +190,12 @@ class MainActivity : ComponentActivity() {
                                     scope.launch {
                                         statusNote = "Consultando suscripcion..."
                                         val result = SubscriptionParser.fetchAndParse(trimmed, config)
+                                        val hasRealHost = result.serverHost.isNotBlank()
+
+                                        if (!demoMode && hasRealHost) {
+                                            demoMode = false
+                                        }
+
                                         val updated = config.copy(
                                             subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl,
                                             serverName = if (demoMode) "Demo Edge" else result.serverName,
@@ -231,6 +251,15 @@ class MainActivity : ComponentActivity() {
                                 saveCache(expiryText, usageText, statusNote, active = false)
                             } else {
                                 val trimmed = subInput.trim()
+                                val looksLikePlaceholder =
+                                    trimmed.isBlank() || trimmed.equals("K5432", ignoreCase = true)
+
+                                if (!demoMode && looksLikePlaceholder && config.serverHost.isBlank()) {
+                                    statusNote = "Carga una suscripcion o activa Modo Demo"
+                                    saveCache(expiryText, usageText, statusNote, active = false)
+                                    return@Button
+                                }
+
                                 val updated = config.copy(
                                     subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl
                                 )
