@@ -1,6 +1,7 @@
 package com.nexora.connect
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -22,20 +23,25 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private var pendingConfig: VpnServerConfig? = null
+    private var onPermissionResult: ((Boolean) -> Unit)? = null
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val config = pendingConfig
+        val granted = result.resultCode == Activity.RESULT_OK
         pendingConfig = null
-        if (result.resultCode == Activity.RESULT_OK && config != null) {
+        if (granted && config != null) {
             NexoraVpnControls.start(this, config)
         }
+        onPermissionResult?.invoke(granted)
+        onPermissionResult = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialConfig = VpnConfigPrefs.read(this)
+        val cachePrefs = getSharedPreferences("nexora_ui_cache", Context.MODE_PRIVATE)
 
         setContent {
             val darkScheme = darkColorScheme(
@@ -51,11 +57,29 @@ class MainActivity : ComponentActivity() {
                 var demoMode by remember { mutableStateOf(initialConfig.serverHost.isBlank()) }
                 var subInput by remember { mutableStateOf(initialConfig.subUrl.ifBlank { "K5432" }) }
                 var isConnected by remember { mutableStateOf(false) }
-                var statusNote by remember { mutableStateOf("Configuracion cargada") }
-                var expiryText by remember { mutableStateOf("2027-01-31") }
-                var usageText by remember { mutableStateOf("--") }
+                var statusNote by remember {
+                    mutableStateOf(cachePrefs.getString("status_note", "Configuracion cargada") ?: "Configuracion cargada")
+                }
+                var expiryText by remember {
+                    mutableStateOf(cachePrefs.getString("expiry_text", "2027-01-31") ?: "2027-01-31")
+                }
+                var usageText by remember {
+                    mutableStateOf(cachePrefs.getString("usage_text", "--") ?: "--")
+                }
 
-                val displayHost = if (demoMode) "127.0.0.1:443" else "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort.takeIf { it > 0 } ?: 443}"
+                fun saveCache(expiry: String, usage: String, note: String) {
+                    cachePrefs.edit()
+                        .putString("expiry_text", expiry)
+                        .putString("usage_text", usage)
+                        .putString("status_note", note)
+                        .apply()
+                }
+
+                val displayHost = if (demoMode) {
+                    "127.0.0.1:443"
+                } else {
+                    "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort.takeIf { it > 0 } ?: 443}"
+                }
                 val displayServer = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
 
                 Column(
@@ -105,6 +129,7 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             "Suscripcion validada (v1)"
                                         }
+                                        saveCache(expiryText, usageText, statusNote)
                                     }
                                 )
                             }
@@ -124,11 +149,18 @@ class MainActivity : ComponentActivity() {
 
                             Button(
                                 onClick = {
+                                    val trimmed = subInput.trim()
+                                    if (!demoMode && (trimmed.isBlank() || trimmed.equals("K5432", ignoreCase = true))) {
+                                        statusNote = "Ingresa un link http(s) o nodo (vless://, trojan://...)"
+                                        saveCache(expiryText, usageText, statusNote)
+                                        return@Button
+                                    }
+
                                     scope.launch {
                                         statusNote = "Consultando suscripcion..."
-                                        val result = SubscriptionParser.fetchAndParse(subInput, config)
+                                        val result = SubscriptionParser.fetchAndParse(trimmed, config)
                                         val updated = config.copy(
-                                            subUrl = subInput.trim(),
+                                            subUrl = trimmed,
                                             serverName = if (demoMode) "Demo Edge" else result.serverName,
                                             serverHost = if (demoMode) "" else result.serverHost,
                                             serverPort = if (demoMode) 443 else result.serverPort
@@ -142,6 +174,7 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             result.statusNote
                                         }
+                                        saveCache(expiryText, usageText, statusNote)
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252C3A)),
@@ -178,13 +211,21 @@ class MainActivity : ComponentActivity() {
                                 NexoraVpnControls.stop(this@MainActivity)
                                 isConnected = false
                                 statusNote = "VPN detenida"
+                                saveCache(expiryText, usageText, statusNote)
                             } else {
                                 val updated = config.copy(subUrl = subInput.trim())
                                 VpnConfigPrefs.write(this@MainActivity, updated)
                                 config = updated
-                                requestStartVpn(updated)
-                                isConnected = true
-                                statusNote = "Servicio VPN iniciado (pendiente core)"
+                                requestStartVpn(updated) { granted ->
+                                    if (granted) {
+                                        isConnected = true
+                                        statusNote = "Servicio VPN iniciado (pendiente core)"
+                                    } else {
+                                        isConnected = false
+                                        statusNote = "Permiso VPN cancelado"
+                                    }
+                                    saveCache(expiryText, usageText, statusNote)
+                                }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -219,13 +260,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestStartVpn(config: VpnServerConfig) {
+    private fun requestStartVpn(config: VpnServerConfig, onResult: (Boolean) -> Unit) {
         val prepareIntent: Intent? = VpnService.prepare(this)
         if (prepareIntent != null) {
             pendingConfig = config
+            onPermissionResult = onResult
             vpnPermissionLauncher.launch(prepareIntent)
         } else {
             NexoraVpnControls.start(this, config)
+            onResult(true)
         }
     }
 }
