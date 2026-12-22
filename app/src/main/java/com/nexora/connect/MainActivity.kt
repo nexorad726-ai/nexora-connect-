@@ -56,7 +56,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val NEXORA_CONFIG_URL =
-    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json[span_6](start_span)"[span_6](end_span)
+    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json"
 
 private data class SubscriptionCheck(
     val allowed: Boolean,
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)[span_7](start_span)[span_7](end_span)[span_8](start_span)[span_8](end_span)
+        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
 
         setContent {
             val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -116,13 +116,13 @@ class MainActivity : ComponentActivity() {
             val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }
 
             var demoMode by remember {
-                mutableStateOf(prefs.getBoolean("demo_mode", false))[span_9](start_span)[span_9](end_span)
+                mutableStateOf(prefs.getBoolean("demo_mode", false))
             }
             var subscriptionInput by remember {
-                mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432")[span_10](start_span)[span_10](end_span)
+                mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432")
             }
             var isConnected by remember {
-                mutableStateOf(prefs.getBoolean("is_connected", false))[span_11](start_span)[span_11](end_span)
+                mutableStateOf(prefs.getBoolean("is_connected", false))
             }
             var activeUser by remember { mutableStateOf<UserConfig?>(null) }
             var activeServer by remember { mutableStateOf<ServerConfig?>(null) }
@@ -130,13 +130,13 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(
                     prefs.getString("user_info_header", "Sin suscripcion cargada")
                         ?: "Sin suscripcion cargada"
-                )[span_12](start_span)[span_12](end_span)
+                )
             }
             var statusMessage by remember {
                 mutableStateOf(
                     prefs.getString("status_message", "Listo para conectar")
                         ?: "Listo para conectar"
-                )[span_13](start_span)[span_13](end_span)
+                )
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
