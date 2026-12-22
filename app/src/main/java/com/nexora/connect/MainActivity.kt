@@ -56,22 +56,35 @@ class MainActivity : ComponentActivity() {
                 var config by remember { mutableStateOf(initialConfig) }
                 var demoMode by remember { mutableStateOf(initialConfig.serverHost.isBlank()) }
                 var subInput by remember { mutableStateOf(initialConfig.subUrl.ifBlank { "K5432" }) }
-                var isConnected by remember { mutableStateOf(false) }
+                var isConnected by remember {
+                    mutableStateOf(cachePrefs.getBoolean("vpn_active", false))
+                }
                 var statusNote by remember {
-                    mutableStateOf(cachePrefs.getString("status_note", "Configuracion cargada") ?: "Configuracion cargada")
+                    mutableStateOf(
+                        cachePrefs.getString("status_note", "Configuracion cargada")
+                            ?: "Configuracion cargada"
+                    )
                 }
                 var expiryText by remember {
-                    mutableStateOf(cachePrefs.getString("expiry_text", "2027-01-31") ?: "2027-01-31")
+                    mutableStateOf(
+                        cachePrefs.getString("expiry_text", "2027-01-31") ?: "2027-01-31"
+                    )
                 }
                 var usageText by remember {
                     mutableStateOf(cachePrefs.getString("usage_text", "--") ?: "--")
                 }
 
-                fun saveCache(expiry: String, usage: String, note: String) {
+                fun saveCache(
+                    expiry: String,
+                    usage: String,
+                    note: String,
+                    active: Boolean = isConnected
+                ) {
                     cachePrefs.edit()
                         .putString("expiry_text", expiry)
                         .putString("usage_text", usage)
                         .putString("status_note", note)
+                        .putBoolean("vpn_active", active)
                         .apply()
                 }
 
@@ -80,7 +93,11 @@ class MainActivity : ComponentActivity() {
                 } else {
                     "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort.takeIf { it > 0 } ?: 443}"
                 }
-                val displayServer = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
+                val displayServer = if (demoMode) {
+                    "Demo Edge"
+                } else {
+                    config.serverName.ifBlank { "SERVIDOR B5" }
+                }
 
                 Column(
                     modifier = Modifier
@@ -160,7 +177,7 @@ class MainActivity : ComponentActivity() {
                                         statusNote = "Consultando suscripcion..."
                                         val result = SubscriptionParser.fetchAndParse(trimmed, config)
                                         val updated = config.copy(
-                                            subUrl = trimmed,
+                                            subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl,
                                             serverName = if (demoMode) "Demo Edge" else result.serverName,
                                             serverHost = if (demoMode) "" else result.serverHost,
                                             serverPort = if (demoMode) 443 else result.serverPort
@@ -211,9 +228,12 @@ class MainActivity : ComponentActivity() {
                                 NexoraVpnControls.stop(this@MainActivity)
                                 isConnected = false
                                 statusNote = "VPN detenida"
-                                saveCache(expiryText, usageText, statusNote)
+                                saveCache(expiryText, usageText, statusNote, active = false)
                             } else {
-                                val updated = config.copy(subUrl = subInput.trim())
+                                val trimmed = subInput.trim()
+                                val updated = config.copy(
+                                    subUrl = if (trimmed.isNotBlank()) trimmed else config.subUrl
+                                )
                                 VpnConfigPrefs.write(this@MainActivity, updated)
                                 config = updated
                                 requestStartVpn(updated) { granted ->
@@ -224,7 +244,7 @@ class MainActivity : ComponentActivity() {
                                         isConnected = false
                                         statusNote = "Permiso VPN cancelado"
                                     }
-                                    saveCache(expiryText, usageText, statusNote)
+                                    saveCache(expiryText, usageText, statusNote, active = granted)
                                 }
                             }
                         },
