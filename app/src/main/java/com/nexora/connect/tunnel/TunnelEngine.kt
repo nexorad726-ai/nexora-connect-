@@ -10,7 +10,8 @@ data class TunnelConfig(
     val serverSni: String = "",
     val serverPublicKey: String = "",
     val serverShortId: String = "",
-    val serverPath: String = ""
+    val serverPath: String = "",
+    val authToken: String = ""
 )
 
 interface TunnelEngine {
@@ -45,6 +46,7 @@ object SingBoxConfigMapper {
         val publicKey = escapeJson(config.serverPublicKey.trim())
         val shortId = escapeJson(config.serverShortId.trim())
         val path = escapeJson(config.serverPath.trim())
+        val token = escapeJson(config.authToken.trim())
 
         return when {
             mode.contains("reality") || mode == "vless" -> """
@@ -53,6 +55,7 @@ object SingBoxConfigMapper {
                   "tag": "$tag",
                   "server": "$server",
                   "server_port": $port,
+                  "uuid": "$token",
                   "flow": "xtls-rprx-vision",
                   "tls": {
                     "enabled": true,
@@ -73,6 +76,7 @@ object SingBoxConfigMapper {
                   "tag": "$tag",
                   "server": "$server",
                   "server_port": $port,
+                  "password": "$token",
                   "transport": { "type": "ws", "path": "$path" },
                   "tls": { "enabled": true, "server_name": "$sni" }
                 }
@@ -84,6 +88,8 @@ object SingBoxConfigMapper {
                   "tag": "$tag",
                   "server": "$server",
                   "server_port": $port,
+                  "uuid": "$token",
+                  "security": "auto",
                   "transport": { "type": "ws", "path": "$path" }
                 }
             """.trimIndent()
