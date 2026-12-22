@@ -9,19 +9,10 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import com.nexora.connect.tunnel.CoreRuntimeBridge
-import com.nexora.connect.tunnel.NativeCoreTunnelEngine
-import com.nexora.connect.tunnel.TunnelConfig
-import com.nexora.connect.tunnel.TunnelEngine
 
 class NexoraVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
-
-    private val tunnelEngine: TunnelEngine = NativeCoreTunnelEngine { reason ->
-        syncEngineStatusPrefs("Error de motor: $reason", connected = false)
-        stopVpnSession()
-    }
 
     private var currentSubUrl: String = ""
     private var currentServerId: String = ""
@@ -33,6 +24,7 @@ class NexoraVpnService : VpnService() {
     private var currentServerPublicKey: String = ""
     private var currentServerShortId: String = ""
     private var currentServerPath: String = ""
+    private var currentAuthToken: String = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -40,55 +32,36 @@ class NexoraVpnService : VpnService() {
                 stopVpnSession()
                 return START_NOT_STICKY
             }
-
             ACTION_START, null -> {
-                currentSubUrl = intent?.getStringExtra("sub_url").orEmpty()
-                currentServerId = intent?.getStringExtra("server_id").orEmpty()
-                currentServerName = intent?.getStringExtra("server_name").orEmpty()
-                currentServerHost = intent?.getStringExtra("server_host").orEmpty()
-                currentServerPort = intent?.getIntExtra("server_port", 443) ?: 443
-                currentProtocolMode = intent?.getStringExtra("protocol_mode").orEmpty()
-                currentServerSni = intent?.getStringExtra("server_sni").orEmpty()
-                currentServerPublicKey = intent?.getStringExtra("server_public_key").orEmpty()
-                currentServerShortId = intent?.getStringExtra("server_short_id").orEmpty()
-                currentServerPath = intent?.getStringExtra("server_path").orEmpty()
+                currentSubUrl = intent?.getStringExtra(NexoraVpnControls.EXTRA_SUB_URL).orEmpty()
+                currentServerId = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_ID).orEmpty()
+                currentServerName = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_NAME).orEmpty()
+                currentServerHost = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_HOST).orEmpty()
+                currentServerPort = intent?.getIntExtra(NexoraVpnControls.EXTRA_SERVER_PORT, 443) ?: 443
+                currentProtocolMode = intent?.getStringExtra(NexoraVpnControls.EXTRA_PROTOCOL_MODE).orEmpty()
+                currentServerSni = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_SNI).orEmpty()
+                currentServerPublicKey = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_PUBLIC_KEY).orEmpty()
+                currentServerShortId = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_SHORT_ID).orEmpty()
+                currentServerPath = intent?.getStringExtra(NexoraVpnControls.EXTRA_SERVER_PATH).orEmpty()
+                currentAuthToken = intent?.getStringExtra(NexoraVpnControls.EXTRA_AUTH_TOKEN).orEmpty()
 
                 startForeground(NOTIFICATION_ID, buildNotification())
 
-                val statusMsg = if (CoreRuntimeBridge.isLibboxAvailable()) {
-                    "Servicio VPN iniciado (core nativo listo)"
-                } else {
-                    "Servicio VPN iniciado (sin libbox.aar en app/libs)"
-                }
-                syncEngineStatusPrefs(statusMsg, connected = true)
-
-                val config = TunnelConfig(
-                    subUrl = currentSubUrl,
-                    serverId = currentServerId,
-                    serverName = currentServerName,
-                    serverHost = currentServerHost,
-                    serverPort = currentServerPort,
-                    protocolMode = currentProtocolMode,
-                    serverSni = currentServerSni,
-                    serverPublicKey = currentServerPublicKey,
-                    serverShortId = currentServerShortId,
-                    serverPath = currentServerPath
-                )
-
-                val established = prepareTunnelInterface()
-                if (!established) {
+                if (!prepareTunnelInterface()) {
+                    syncPrefs(status = "Error al crear interfaz VPN", connected = false)
                     stopVpnSession()
                     return START_NOT_STICKY
                 }
 
-                vpnInterface?.let { fd ->
-                    tunnelEngine.start(fd.detachFd(), config)
+                val statusMsg = if (currentServerHost.isNotBlank()) {
+                    "Servicio VPN iniciado (pendiente core)"
+                } else {
+                    "Modo Demo activo"
                 }
-
+                syncPrefs(status = statusMsg, connected = true)
                 return START_STICKY
             }
         }
-
         return START_NOT_STICKY
     }
 
@@ -99,13 +72,17 @@ class NexoraVpnService : VpnService() {
 
     private fun prepareTunnelInterface(): Boolean {
         if (vpnInterface != null) return true
-
         return try {
             val builder = Builder()
                 .setSession(currentServerName.ifBlank { "Nexora Connect" })
                 .addAddress("10.66.0.2", 32)
                 .addRoute("0.0.0.0", 0)
+                .addDnsServer("1.1.1.1")
                 .setMtu(1400)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setMetered(false)
+            }
 
             vpnInterface = builder.establish()
             vpnInterface != null
@@ -114,7 +91,7 @@ class NexoraVpnService : VpnService() {
         }
     }
 
-    private fun syncEngineStatusPrefs(status: String, connected: Boolean) {
+    private fun syncPrefs(status: String, connected: Boolean) {
         getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("is_connected", connected)
@@ -122,29 +99,20 @@ class NexoraVpnService : VpnService() {
             .apply()
     }
 
-    private fun syncDisconnectedPrefs() {
-        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("is_connected", false)
-            .putString("status_message", "Servicio VPN detenido")
-            .apply()
-    }
-
     private fun stopVpnSession() {
-        try {
-            tunnelEngine.stop()
-        } catch (_: Exception) {
-        }
-
         try {
             vpnInterface?.close()
         } catch (_: Exception) {
         } finally {
             vpnInterface = null
         }
-
-        syncDisconnectedPrefs()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        syncPrefs(status = "Servicio VPN detenido", connected = false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
@@ -169,10 +137,9 @@ class NexoraVpnService : VpnService() {
 
         val detail = when {
             currentServerHost.isNotBlank() ->
-                "${currentProtocolMode.ifBlank { "VPN" }} · $currentServerHost:$currentServerPort"
+                "${currentProtocolMode.ifBlank { "VPN" }} -> $currentServerHost:$currentServerPort"
             currentSubUrl.isNotBlank() -> "Suscripcion activa"
-            CoreRuntimeBridge.isLibboxAvailable() -> "Core nativo listo"
-            else -> "VPN activa (sin libbox.aar en app/libs)"
+            else -> "Modo Demo activo"
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -185,7 +152,7 @@ class NexoraVpnService : VpnService() {
         return builder
             .setContentTitle(title)
             .setContentText(detail)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(
@@ -215,8 +182,8 @@ class NexoraVpnService : VpnService() {
     }
 
     companion object {
-        const val ACTION_START = "com.nexora.connect.ACTION_START"
-        const val ACTION_STOP = "com.nexora.connect.ACTION_STOP"
+        const val ACTION_START = NexoraVpnControls.ACTION_START
+        const val ACTION_STOP = NexoraVpnControls.ACTION_STOP
         private const val CHANNEL_ID = "nexora_vpn_channel"
         private const val NOTIFICATION_ID = 1001
     }
