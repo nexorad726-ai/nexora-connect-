@@ -80,7 +80,7 @@ private fun validateSubscription(
         )
     }
 
-    val exp = user.expiresAt?.trim().orEmpty()
+    val exp = user.expiresAt.trim()
     if (exp.isNotEmpty() && exp < todayIso) {
         return SubscriptionCheck(
             allowed = false,
@@ -159,15 +159,20 @@ class MainActivity : ComponentActivity() {
             }
 
             fun startVpnWithConfig(query: String, server: ServerConfig?) {
+                val resolvedSubUrl = query.ifBlank { activeUser?.subUrl.orEmpty() }
                 val launch = {
                     val intent = Intent(this@MainActivity, NexoraVpnService::class.java).apply {
                         action = NexoraVpnService.ACTION_START
-                        putExtra("sub_url", query)
+                        putExtra("sub_url", resolvedSubUrl)
                         putExtra("server_id", server?.id.orEmpty())
                         putExtra("server_name", server?.name.orEmpty())
                         putExtra("server_host", server?.host.orEmpty())
                         putExtra("server_port", server?.port ?: 443)
                         putExtra("protocol_mode", server?.protocolMode.orEmpty())
+                        putExtra("server_sni", server?.sni.orEmpty())
+                        putExtra("server_public_key", server?.publicKey.orEmpty())
+                        putExtra("server_short_id", server?.shortId.orEmpty())
+                        putExtra("server_path", server?.path.orEmpty())
                     }
                     ContextCompat.startForegroundService(this@MainActivity, intent)
                     isConnected = true
@@ -283,7 +288,7 @@ class MainActivity : ComponentActivity() {
                         val serverLabel = assignedServer?.let {
                             "${it.name} (${it.host}:${it.port})"
                         } ?: "Sin servidor"
-                        val expLabel = matchedUser.expiresAt?.takeIf { it.isNotBlank() } ?: "N/A"
+                        val expLabel = matchedUser.expiresAt.ifBlank { "N/A" }
 
                         userInfoHeader = "${matchedUser.username} | $serverLabel | Vence: $expLabel"
                         statusMessage = "Suscripcion validada (v${remoteConfig.version})"
