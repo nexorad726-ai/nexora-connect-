@@ -52,7 +52,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val NEXORA_CONFIG_URL =
-    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json[span_16](start_span)"[span_16](end_span)
+    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json"
 
 private data class SubscriptionCheck(
     val allowed: Boolean,
@@ -79,12 +79,12 @@ private fun validateSubscription(
     if (exp.isNotEmpty() && exp < todayIso) {
         return SubscriptionCheck(
             allowed = false,
-            reason = "Suscripción vencida el $exp"
+            reason = "Suscripcion vencida el $exp"
         )
     }
     return SubscriptionCheck(
         allowed = true,
-        reason = "Suscripción válida"
+        reason = "Suscripcion valida"
     )
 }
 
@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)[span_17](start_span)[span_17](end_span)
+        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
 
         setContent {
             val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -104,34 +104,34 @@ class MainActivity : ComponentActivity() {
                     pendingLaunchAction?.invoke()
                 }
                 pendingLaunchAction = null
-            }[span_18](start_span)[span_18](end_span)
+            }
 
-            val scope = rememberCoroutineScope()[span_19](start_span)[span_19](end_span)
-            val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }[span_20](start_span)[span_20](end_span)
+            val scope = rememberCoroutineScope()
+            val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }
 
             var demoMode by remember {
                 mutableStateOf(prefs.getBoolean("demo_mode", false))
-            }[span_21](start_span)[span_21](end_span)
+            }
             var subscriptionInput by remember {
                 mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432")
-            }[span_22](start_span)[span_22](end_span)
+            }
             var isConnected by remember {
                 mutableStateOf(prefs.getBoolean("is_connected", false))
-            }[span_23](start_span)[span_23](end_span)
-            var activeUser by remember { mutableStateOf<UserConfig?>(null) }[span_24](start_span)[span_24](end_span)
-            var activeServer by remember { mutableStateOf<ServerConfig?>(null) }[span_25](start_span)[span_25](end_span)
+            }
+            var activeUser by remember { mutableStateOf<UserConfig?>(null) }
+            var activeServer by remember { mutableStateOf<ServerConfig?>(null) }
             var userInfoHeader by remember {
                 mutableStateOf(
                     prefs.getString("user_info_header", "Sin suscripcion cargada")
                         ?: "Sin suscripcion cargada"
                 )
-            }[span_26](start_span)[span_26](end_span)
+            }
             var statusMessage by remember {
                 mutableStateOf(
                     prefs.getString("status_message", "Listo para conectar")
                         ?: "Listo para conectar"
                 )
-            }[span_27](start_span)[span_27](end_span)
+            }
 
             fun startVpnWithConfig(query: String, server: ServerConfig?) {
                 val launch = {
@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         .putBoolean("is_connected", true)
                         .putString("status_message", statusMessage)
                         .apply()
-                }[span_28](start_span)[span_28](end_span)
+                }
 
                 val prepareIntent = VpnService.prepare(this@MainActivity)
                 if (prepareIntent != null) {
@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                     vpnPermissionLauncher.launch(prepareIntent)
                 } else {
                     launch()
-                }[span_29](start_span)[span_29](end_span)
+                }
             }
 
             fun stopVpn() {
@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
                     .putBoolean("is_connected", false)
                     .putString("status_message", statusMessage)
                     .apply()
-            }[span_30](start_span)[span_30](end_span)
+            }
 
             fun refreshSubscription(rawQuery: String, connectAfter: Boolean) {
                 val query = rawQuery.trim()
@@ -192,21 +192,21 @@ class MainActivity : ComponentActivity() {
                     activeUser = null
                     activeServer = demoServer
                     userInfoHeader = "Modo Demo | Demo Edge (127.0.0.1:443)"
-                    statusMessage = "Configuración demo cargada"
+                    statusMessage = "Configuracion demo cargada"
                     prefs.edit().putString("user_info_header", userInfoHeader).apply()
                     if (connectAfter) {
                         startVpnWithConfig(query, demoServer)
                     }
                     return
-                }[span_31](start_span)[span_31](end_span)
+                }
 
                 if (query.isBlank()) {
                     activeUser = null
                     activeServer = null
                     userInfoHeader = "Sin suscripcion cargada"
-                    statusMessage = "Ingresá un usuario o link de suscripción"
+                    statusMessage = "Ingresa un usuario o link de suscripcion"
                     return
-                }[span_32](start_span)[span_32](end_span)
+                }
 
                 statusMessage = "Consultando panel remoto..."
 
@@ -216,7 +216,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     result.onSuccess { remoteConfig ->
-                        val matchedUser = remoteConfig.users.firstOrNull {
+                        val usersList: List<UserConfig> = remoteConfig.users
+                        val serversList: List<ServerConfig> = remoteConfig.servers
+
+                        val matchedUser: UserConfig? = usersList.firstOrNull {
                             it.username.equals(query, ignoreCase = true)
                         }
 
@@ -237,7 +240,7 @@ class MainActivity : ComponentActivity() {
                             activeUser = matchedUser
                             activeServer = null
                             userInfoHeader = check.reason
-                            statusMessage = "Conexión bloqueada desde config remota"
+                            statusMessage = "Conexion bloqueada desde config remota"
                             prefs.edit()
                                 .putString("user_info_header", userInfoHeader)
                                 .putString("status_message", statusMessage)
@@ -245,9 +248,9 @@ class MainActivity : ComponentActivity() {
                             return@onSuccess
                         }
 
-                        val assignedServer = remoteConfig.servers.firstOrNull {
+                        val assignedServer: ServerConfig? = serversList.firstOrNull {
                             it.id.equals(matchedUser.assignedServerId, ignoreCase = true)
-                        } ?: remoteConfig.servers.firstOrNull()
+                        } ?: serversList.firstOrNull()
 
                         activeUser = matchedUser
                         activeServer = assignedServer
@@ -258,7 +261,7 @@ class MainActivity : ComponentActivity() {
                         val expLabel = matchedUser.expiresAt?.takeIf { it.isNotBlank() } ?: "N/A"
 
                         userInfoHeader = "${matchedUser.username} | $serverLabel | Vence: $expLabel"
-                        statusMessage = "Suscripción validada (v${remoteConfig.version})"
+                        statusMessage = "Suscripcion validada (v${remoteConfig.version})"
                         prefs.edit()
                             .putString("user_info_header", userInfoHeader)
                             .putString("status_message", statusMessage)
@@ -277,7 +280,7 @@ class MainActivity : ComponentActivity() {
                             .putString("status_message", statusMessage)
                             .apply()
                     }
-                }[span_33](start_span)[span_33](end_span)
+                }
             }
 
             NexoraConnectScreen(
@@ -296,7 +299,7 @@ class MainActivity : ComponentActivity() {
                     if (isConnected) {
                         stopVpn()
                     } else if (demoMode) {
-                        val server = activeServer ?: ServerConfig(
+                        val server: ServerConfig = activeServer ?: ServerConfig(
                             id = "demo-1",
                             name = "Demo Edge",
                             group = "demo",
@@ -307,8 +310,8 @@ class MainActivity : ComponentActivity() {
                         )
                         startVpnWithConfig(subscriptionInput.trim(), server)
                     } else {
-                        val user = activeUser
-                        val server = activeServer
+                        val user: UserConfig? = activeUser
+                        val server: ServerConfig? = activeServer
                         val check = user?.let { validateSubscription(it) }
                         if (user != null && server != null && check?.allowed == true) {
                             startVpnWithConfig(subscriptionInput.trim(), server)
@@ -317,7 +320,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            )[span_34](start_span)[span_34](end_span)[span_35](start_span)[span_35](end_span)
+            )
         }
     }
 }
