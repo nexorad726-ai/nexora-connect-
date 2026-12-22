@@ -97,6 +97,12 @@ class NexoraVpnService : VpnService() {
             .putBoolean("is_connected", connected)
             .putString("status_message", status)
             .apply()
+
+        getSharedPreferences("nexora_ui_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("vpn_active", connected)
+            .putString("status_note", status)
+            .apply()
     }
 
     private fun stopVpnSession() {
@@ -106,7 +112,8 @@ class NexoraVpnService : VpnService() {
         } finally {
             vpnInterface = null
         }
-        syncPrefs(status = "Servicio VPN detenido", connected = false)
+
+        syncPrefs(status = "VPN detenida", connected = false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
