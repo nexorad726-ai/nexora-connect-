@@ -28,6 +28,95 @@ class NoOpTunnelEngine : TunnelEngine {
     }
 }
 
+object SingBoxConfigMapper {
+
+    fun escapeJson(value: String): String = value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+
+    fun buildOutboundJson(config: TunnelConfig): String {
+        val mode = config.protocolMode.trim().lowercase()
+        val tag = escapeJson(config.serverId.ifBlank { "nexora-out" })
+        val server = escapeJson(config.serverHost.trim())
+        val port = config.serverPort.coerceIn(1, 65535)
+        val sni = escapeJson(config.serverSni.trim())
+        val publicKey = escapeJson(config.serverPublicKey.trim())
+        val shortId = escapeJson(config.serverShortId.trim())
+        val path = escapeJson(config.serverPath.trim())
+
+        return when {
+            mode.contains("reality") || mode == "vless" -> """
+                {
+                  "type": "vless",
+                  "tag": "$tag",
+                  "server": "$server",
+                  "server_port": $port,
+                  "flow": "xtls-rprx-vision",
+                  "tls": {
+                    "enabled": true,
+                    "server_name": "$sni",
+                    "utls": { "enabled": true, "fingerprint": "chrome" },
+                    "reality": {
+                      "enabled": true,
+                      "public_key": "$publicKey",
+                      "short_id": "$shortId"
+                    }
+                  }
+                }
+            """.trimIndent()
+
+            mode == "trojan" -> """
+                {
+                  "type": "trojan",
+                  "tag": "$tag",
+                  "server": "$server",
+                  "server_port": $port,
+                  "transport": { "type": "ws", "path": "$path" },
+                  "tls": { "enabled": true, "server_name": "$sni" }
+                }
+            """.trimIndent()
+
+            else -> """
+                {
+                  "type": "vmess",
+                  "tag": "$tag",
+                  "server": "$server",
+                  "server_port": $port,
+                  "transport": { "type": "ws", "path": "$path" }
+                }
+            """.trimIndent()
+        }
+    }
+
+    fun buildConfigJson(config: TunnelConfig, tunFd: Int): String {
+        val outbound = buildOutboundJson(config)
+        val tag = escapeJson(config.serverId.ifBlank { "nexora-out" })
+        return """
+            {
+              "log": { "level": "warn" },
+              "inbounds": [
+                {
+                  "type": "tun",
+                  "tag": "tun-in",
+                  "interface_name": "nexora0",
+                  "inet4_address": "10.66.0.2/32",
+                  "mtu": 1400,
+                  "auto_route": false,
+                  "file_descriptor": $tunFd
+                }
+              ],
+              "outbounds": [
+                $outbound,
+                { "type": "direct", "tag": "direct" }
+              ],
+              "route": { "final": "$tag" }
+            }
+        """.trimIndent()
+    }
+}
+
 class NativeCoreTunnelEngine(
     private val onError: (String) -> Unit = {}
 ) : TunnelEngine {
@@ -45,7 +134,13 @@ class NativeCoreTunnelEngine(
             return
         }
 
-        // TODO: mapear config a JSON/perfil de sing-box o Xray y arrancar libbox/core
+        val singBoxJson = SingBoxConfigMapper.buildConfigJson(config, tunFd)
+        if (singBoxJson.isBlank()) {
+            onError("No se pudo generar configuracion sing-box")
+            return
+        }
+
+        // TODO: pasar singBoxJson a libbox / instancia nativa cuando el AAR este incluido
         running = true
     }
 
