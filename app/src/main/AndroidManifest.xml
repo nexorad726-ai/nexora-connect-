@@ -7,8 +7,8 @@
 
     <application
         android:label="Nexora Connect"
-        android:icon="@drawable/sym_def_app_icon"
-        android:roundIcon="@drawable/sym_def_app_icon"
+        android:icon="@drawable/ic_nexora_launcher"
+        android:roundIcon="@drawable/ic_nexora_launcher"
         android:allowBackup="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
