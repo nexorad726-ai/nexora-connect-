@@ -3,11 +3,13 @@ package com.nexora.connect
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import com.nexora.connect.tunnel.CoreRuntimeBridge
 import com.nexora.connect.tunnel.NativeCoreTunnelEngine
 import com.nexora.connect.tunnel.TunnelConfig
 import com.nexora.connect.tunnel.TunnelEngine
@@ -15,12 +17,10 @@ import com.nexora.connect.tunnel.TunnelEngine
 class NexoraVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
+
     private val tunnelEngine: TunnelEngine = NativeCoreTunnelEngine { reason ->
-        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("is_connected", false)
-            .putString("status_message", "Error de motor: $reason")
-            .apply()
+        syncEngineStatusPrefs("Error de motor: $reason", connected = false)
+        stopVpnSession()
     }
 
     private var currentSubUrl: String = ""
@@ -54,6 +54,13 @@ class NexoraVpnService : VpnService() {
                 currentServerPath = intent?.getStringExtra("server_path").orEmpty()
 
                 startForeground(NOTIFICATION_ID, buildNotification())
+
+                val statusMsg = if (CoreRuntimeBridge.isLibboxAvailable()) {
+                    "Servicio VPN iniciado (core nativo listo)"
+                } else {
+                    "Servicio VPN iniciado (sin libbox.aar en app/libs)"
+                }
+                syncEngineStatusPrefs(statusMsg, connected = true)
 
                 val config = TunnelConfig(
                     subUrl = currentSubUrl,
@@ -107,6 +114,14 @@ class NexoraVpnService : VpnService() {
         }
     }
 
+    private fun syncEngineStatusPrefs(status: String, connected: Boolean) {
+        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("is_connected", connected)
+            .putString("status_message", status)
+            .apply()
+    }
+
     private fun syncDisconnectedPrefs() {
         getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
             .edit()
@@ -136,18 +151,28 @@ class NexoraVpnService : VpnService() {
     private fun buildNotification(): Notification {
         ensureNotificationChannel()
 
+        val stopIntent = Intent(this, NexoraVpnService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            0,
+            stopIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         val title = if (currentServerName.isNotBlank()) {
             "Nexora Connect - $currentServerName"
         } else {
             "Nexora Connect"
         }
 
-        val detail = if (currentServerHost.isNotBlank()) {
-            "${currentProtocolMode.ifBlank { "VPN" }} - $currentServerHost:$currentServerPort"
-        } else if (currentSubUrl.isNotBlank()) {
-            "Suscripcion activa"
-        } else {
-            "Servicio iniciado (pendiente core)"
+        val detail = when {
+            currentServerHost.isNotBlank() ->
+                "${currentProtocolMode.ifBlank { "VPN" }} · $currentServerHost:$currentServerPort"
+            currentSubUrl.isNotBlank() -> "Suscripcion activa"
+            CoreRuntimeBridge.isLibboxAvailable() -> "Core nativo listo"
+            else -> "VPN activa (sin libbox.aar en app/libs)"
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -162,6 +187,13 @@ class NexoraVpnService : VpnService() {
             .setContentText(detail)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    "Desconectar",
+                    stopPendingIntent
+                ).build()
+            )
             .build()
     }
 
