@@ -25,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -342,7 +343,16 @@ private fun NexoraConnectScreen(
                         value = subscriptionInput,
                         onValueChange = onSubscriptionInputChange,
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color(0xFF4DA3FF),
+                            focusedBorderColor = Color(0xFF4DA3FF),
+                            unfocusedBorderColor = Color(0xFF3A465E),
+                            focusedContainerColor = Color(0xFF161C28),
+                            unfocusedContainerColor = Color(0xFF161C28)
+                        )
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
