@@ -3,6 +3,7 @@ package com.nexora.connect
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
@@ -31,7 +32,11 @@ class NexoraVpnService : VpnService() {
         val serverName: String,
         val serverHost: String,
         val serverPort: Int,
-        val protocolMode: String
+        val protocolMode: String,
+        val serverSni: String = "",
+        val serverPublicKey: String = "",
+        val serverShortId: String = "",
+        val serverPath: String = ""
     )
 
     private var vpnInterface: ParcelFileDescriptor? = null
@@ -43,6 +48,10 @@ class NexoraVpnService : VpnService() {
     private var currentServerHost: String = ""
     private var currentServerPort: Int = 443
     private var currentProtocolMode: String = ""
+    private var currentServerSni: String = ""
+    private var currentServerPublicKey: String = ""
+    private var currentServerShortId: String = ""
+    private var currentServerPath: String = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -58,6 +67,10 @@ class NexoraVpnService : VpnService() {
                 currentServerHost = intent?.getStringExtra("server_host").orEmpty()
                 currentServerPort = intent?.getIntExtra("server_port", 443) ?: 443
                 currentProtocolMode = intent?.getStringExtra("protocol_mode").orEmpty()
+                currentServerSni = intent?.getStringExtra("server_sni").orEmpty()
+                currentServerPublicKey = intent?.getStringExtra("server_public_key").orEmpty()
+                currentServerShortId = intent?.getStringExtra("server_short_id").orEmpty()
+                currentServerPath = intent?.getStringExtra("server_path").orEmpty()
 
                 startForeground(NOTIFICATION_ID, buildNotification())
 
@@ -67,7 +80,11 @@ class NexoraVpnService : VpnService() {
                     serverName = currentServerName,
                     serverHost = currentServerHost,
                     serverPort = currentServerPort,
-                    protocolMode = currentProtocolMode
+                    protocolMode = currentProtocolMode,
+                    serverSni = currentServerSni,
+                    serverPublicKey = currentServerPublicKey,
+                    serverShortId = currentServerShortId,
+                    serverPath = currentServerPath
                 )
 
                 val established = prepareTunnelInterface()
@@ -76,8 +93,8 @@ class NexoraVpnService : VpnService() {
                     return START_NOT_STICKY
                 }
 
-                vpnInterface?.let {
-                    tunnelEngine.start(0, config)
+                vpnInterface?.let { fd ->
+                    tunnelEngine.start(fd.detachFd(), config)
                 }
 
                 return START_STICKY
@@ -109,6 +126,14 @@ class NexoraVpnService : VpnService() {
         }
     }
 
+    private fun syncDisconnectedPrefs() {
+        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("is_connected", false)
+            .putString("status_message", "Servicio VPN detenido")
+            .apply()
+    }
+
     private fun stopVpnSession() {
         try {
             tunnelEngine.stop()
@@ -122,6 +147,7 @@ class NexoraVpnService : VpnService() {
             vpnInterface = null
         }
 
+        syncDisconnectedPrefs()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
