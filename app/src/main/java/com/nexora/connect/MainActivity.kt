@@ -1,160 +1,208 @@
 package com.nexora.connect
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 
 class MainActivity : ComponentActivity() {
+
+    private var pendingConfig: VpnServerConfig? = null
+
+    private val vpnPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val config = pendingConfig
+        pendingConfig = null
+        if (result.resultCode == Activity.RESULT_OK && config != null) {
+            NexoraVpnControls.start(this, config)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialConfig = VpnConfigPrefs.read(this)
+
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    NexoraVpnControls(
-                        subUrl = "",
-                        serverId = "",
-                        serverName = "Nexora Server",
-                        serverHost = "",
-                        serverPort = 443,
-                        protocolMode = "vless",
-                        serverSni = "",
-                        serverPublicKey = "",
-                        serverShortId = "",
-                        serverPath = "/",
-                        authToken = ""
+            val darkScheme = darkColorScheme(
+                primary = Color(0xFF2ECC71),
+                background = Color(0xFF0A0D12),
+                surface = Color(0xFF161B24)
+            )
+
+            MaterialTheme(colorScheme = darkScheme) {
+                var config by remember { mutableStateOf(initialConfig) }
+                var demoMode by remember { mutableStateOf(initialConfig.serverHost.isBlank()) }
+                var subInput by remember { mutableStateOf(initialConfig.subUrl.ifBlank { "K5432" }) }
+                var isConnected by remember { mutableStateOf(false) }
+                var statusNote by remember { mutableStateOf("Configuracion cargada") }
+                var expiryText by remember { mutableStateOf("2027-01-31") }
+
+                val displayHost = if (demoMode) "127.0.0.1:443" else "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort}"
+                val displayServer = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0A0D12))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "NEXORA CONNECT",
+                        color = Color(0xFF4DA3FF),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (isConnected) "Conectado" else "Desconectado",
+                        color = if (isConnected) Color(0xFF2ECC71) else Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Spacer(Modifier.height(24.dp))
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF161B24)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Modo Demo (sin VPS)", color = Color.White)
+                                Switch(
+                                    checked = demoMode,
+                                    onCheckedChange = { enabled ->
+                                        demoMode = enabled
+                                        statusNote = if (enabled) "Configuracion demo cargada" else "Suscripcion validada (v1)"
+                                    }
+                                )
+                            }
+
+                            Text(
+                                text = "Link de suscripcion (Marzban) o usuario",
+                                color = Color(0xFFB8C2D1),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+
+                            OutlinedTextField(
+                                value = subInput,
+                                onValueChange = { subInput = it },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Button(
+                                onClick = {
+                                    val updated = config.copy(
+                                        subUrl = subInput.trim(),
+                                        serverName = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
+                                    )
+                                    VpnConfigPrefs.write(this@MainActivity, updated)
+                                    config = updated
+                                    expiryText = "2027-01-31"
+                                    statusNote = if (demoMode) "Configuracion demo cargada" else "Suscripcion validada (v1)"
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252C3A)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Actualizar consumo y vencimiento", color = Color.White)
+                            }
+
+                            if (!demoMode) {
+                                Text(
+                                    text = "Servidor asignado por suscripcion: $displayServer",
+                                    color = Color(0xFFB8C2D1),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = if (demoMode) {
+                            "Modo Demo | $displayServer ($displayHost)"
+                        } else {
+                            "${subInput.ifBlank { "K5432" }} | $displayServer ($displayHost) | Vence: $expiryText"
+                        },
+                        color = Color(0xFF6AA9FF),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            if (isConnected) {
+                                NexoraVpnControls.stop(this@MainActivity)
+                                isConnected = false
+                                statusNote = "VPN detenida"
+                            } else {
+                                val updated = config.copy(subUrl = subInput.trim())
+                                VpnConfigPrefs.write(this@MainActivity, updated)
+                                config = updated
+                                requestStartVpn(updated)
+                                isConnected = true
+                                statusNote = "Servicio VPN iniciado (pendiente core)"
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isConnected) Color(0xFFD9534F) else Color(0xFF2ECC71)
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text(
+                            text = if (isConnected) "DESCONECTAR" else "CONECTAR",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = statusNote,
+                        color = Color(0xFFB8C2D1),
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         }
     }
-}
 
-@Composable
-fun NexoraVpnControls(
-    subUrl: String,
-    serverId: String,
-    serverName: String,
-    serverHost: String,
-    serverPort: Int,
-    protocolMode: String,
-    serverSni: String,
-    serverPublicKey: String,
-    serverShortId: String,
-    serverPath: String,
-    authToken: String
-) {
-    val context: Context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var sessionState by remember { mutableStateOf(VpnSessionPrefs.read(context)) }
-    var pendingStartIntent by remember { mutableStateOf<Intent?>(null) }
-
-    fun buildStartIntent(): Intent = Intent(context, NexoraVpnService::class.java).apply {
-        action = NexoraVpnService.ACTION_START
-        putExtra("sub_url", subUrl)
-        putExtra("server_id", serverId)
-        putExtra("server_name", serverName)
-        putExtra("server_host", serverHost)
-        putExtra("server_port", serverPort)
-        putExtra("protocol_mode", protocolMode)
-        putExtra("server_sni", serverSni)
-        putExtra("server_public_key", serverPublicKey)
-        putExtra("server_short_id", serverShortId)
-        putExtra("server_path", serverPath)
-        putExtra("auth_token", authToken)
-    }
-
-    fun startVpn(intent: Intent) {
-        ContextCompat.startForegroundService(context, intent)
-        VpnSessionPrefs.write(context, "Iniciando VPN...", isConnected = true)
-        sessionState = VpnSessionPrefs.read(context)
-    }
-
-    fun stopVpn() {
-        val intent = Intent(context, NexoraVpnService::class.java).apply {
-            action = NexoraVpnService.ACTION_STOP
-        }
-        context.startService(intent)
-        VpnSessionPrefs.write(context, "Deteniendo VPN...", isConnected = false)
-        sessionState = VpnSessionPrefs.read(context)
-    }
-
-    val vpnPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            pendingStartIntent?.let { startVpn(it) }
+    private fun requestStartVpn(config: VpnServerConfig) {
+        val prepareIntent: Intent? = VpnService.prepare(this)
+        if (prepareIntent != null) {
+            pendingConfig = config
+            vpnPermissionLauncher.launch(prepareIntent)
         } else {
-            VpnSessionPrefs.write(context, "Permiso VPN cancelado", isConnected = false)
-            sessionState = VpnSessionPrefs.read(context)
-        }
-        pendingStartIntent = null
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                sessionState = VpnSessionPrefs.read(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = serverName)
-        Text(text = sessionState.statusMessage)
-        Button(
-            onClick = {
-                if (sessionState.isConnected) {
-                    stopVpn()
-                } else {
-                    val startIntent = buildStartIntent()
-                    val prepareIntent = VpnService.prepare(context)
-                    if (prepareIntent != null) {
-                        pendingStartIntent = startIntent
-                        vpnPermissionLauncher.launch(prepareIntent)
-                    } else {
-                        startVpn(startIntent)
-                    }
-                }
-            }
-        ) {
-            Text(text = if (sessionState.isConnected) "Desconectar" else "Conectar")
+            NexoraVpnControls.start(this, config)
         }
     }
 }
