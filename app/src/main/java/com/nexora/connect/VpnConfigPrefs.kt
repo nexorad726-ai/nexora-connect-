@@ -16,6 +16,8 @@ data class VpnServerConfig(
     val authToken: String = ""
 )
 
+typealias VpnConfig = VpnServerConfig
+
 object VpnConfigPrefs {
     private const val PREFS_NAME = "nexora_vpn_config"
 
@@ -37,7 +39,8 @@ object VpnConfigPrefs {
     }
 
     fun write(context: Context, config: VpnServerConfig) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
             .putString("sub_url", config.subUrl.trim())
             .putString("server_id", config.serverId.trim())
             .putString("server_name", config.serverName.trim().ifEmpty { "Nexora Server" })
