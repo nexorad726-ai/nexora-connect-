@@ -1,0 +1,63 @@
+name: Build libbox.aar
+
+on:
+  workflow_dispatch:
+    inputs:
+      singbox_ref:
+        description: "Tag o rama de SagerNet/sing-box (ej: v1.10.7 o main)"
+        required: true
+        default: "main"
+
+jobs:
+  build-aar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ inputs.singbox_ref }}
+          path: sing-box
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sing-box/go.mod
+          cache-dependency-path: sing-box/go.sum
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install gomobile and gobind
+        working-directory: sing-box
+        run: |
+          go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.10
+          go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.10
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+
+      - name: Build libbox.aar
+        working-directory: sing-box
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          CGO_ENABLED: "1"
+        run: |
+          gomobile init
+          TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_ech,with_utls,with_clash_api,with_v2ray_api"
+          gomobile bind \
+            -v \
+            -androidapi 21 \
+            -target android/arm64,android/arm \
+            -tags "$TAGS" \
+            -trimpath \
+            -o ../libbox.aar \
+            ./experimental/libbox
+
+      - name: Upload libbox.aar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox-aar
+          path: libbox.aar
+          if-no-files-found: error
