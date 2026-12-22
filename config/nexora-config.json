@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "servers": [
+    {
+      "id": "srv-b5",
+      "name": "SERVIDOR B5",
+      "group": "PERSONAL PREMIUM (CFL)",
+      "protocol_mode": "SSH_DIRECT",
+      "host": "b5.tu-dominio.example",
+      "port": 443,
+      "status": "online"
+    },
+    {
+      "id": "srv-a1",
+      "name": "SERVIDOR A1",
+      "group": "PERSONAL PREMIUM (CFR)",
+      "protocol_mode": "SSH_DIRECT",
+      "host": "a1.tu-dominio.example",
+      "port": 443,
+      "status": "slow"
+    },
+    {
+      "id": "srv-d1",
+      "name": "Demo 1",
+      "group": "Prueba Gratuita",
+      "protocol_mode": "SSH_PROXY",
+      "host": "d1.tu-dominio.example",
+      "port": 80,
+      "status": "online"
+    }
+  ],
+  "users": [
+    {
+      "username": "K5432",
+      "status": "active",
+      "expires_at": "2027-01-31",
+      "assigned_server_id": "srv-b5",
+      "allow_manual_switch": false,
+      "max_sessions": 1
+    }
+  ]
+}
