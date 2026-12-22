@@ -8,14 +8,20 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import com.nexora.connect.tunnel.NoOpTunnelEngine
+import com.nexora.connect.tunnel.NativeCoreTunnelEngine
 import com.nexora.connect.tunnel.TunnelConfig
 import com.nexora.connect.tunnel.TunnelEngine
 
 class NexoraVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
-    private val tunnelEngine: TunnelEngine = NoOpTunnelEngine()
+    private val tunnelEngine: TunnelEngine = NativeCoreTunnelEngine { reason ->
+        getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("is_connected", false)
+            .putString("status_message", "Error de motor: $reason")
+            .apply()
+    }
 
     private var currentSubUrl: String = ""
     private var currentServerId: String = ""
