@@ -47,9 +47,46 @@ import com.nexora.connect.config.UserConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val NEXORA_CONFIG_URL =
-    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json"
+    "https://raw.githubusercontent.com/nexorad726-ai/nexora-connect-/main/config/nexora-config.json[span_16](start_span)"[span_16](end_span)
+
+private data class SubscriptionCheck(
+    val allowed: Boolean,
+    val reason: String
+)
+
+private fun todayIsoDate(): String {
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    return formatter.format(Date())
+}
+
+private fun validateSubscription(
+    user: UserConfig,
+    todayIso: String = todayIsoDate()
+): SubscriptionCheck {
+    val normalizedStatus = user.status.trim().lowercase(Locale.ROOT)
+    if (normalizedStatus != "active") {
+        return SubscriptionCheck(
+            allowed = false,
+            reason = "Usuario ${user.username} (${user.status})"
+        )
+    }
+    val exp = user.expiresAt?.trim().orEmpty()
+    if (exp.isNotEmpty() && exp < todayIso) {
+        return SubscriptionCheck(
+            allowed = false,
+            reason = "Suscripción vencida el $exp"
+        )
+    }
+    return SubscriptionCheck(
+        allowed = true,
+        reason = "Suscripción válida"
+    )
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -57,7 +94,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("nexora_prefs", Context.MODE_PRIVATE)[span_17](start_span)[span_17](end_span)
 
         setContent {
             val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -67,30 +104,34 @@ class MainActivity : ComponentActivity() {
                     pendingLaunchAction?.invoke()
                 }
                 pendingLaunchAction = null
-            }
+            }[span_18](start_span)[span_18](end_span)
 
-            val scope = rememberCoroutineScope()
-            val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }
+            val scope = rememberCoroutineScope()[span_19](start_span)[span_19](end_span)
+            val configClient = remember { RemoteConfigClient(NEXORA_CONFIG_URL) }[span_20](start_span)[span_20](end_span)
 
-            var demoMode by remember { mutableStateOf(prefs.getBoolean("demo_mode", false)) }
+            var demoMode by remember {
+                mutableStateOf(prefs.getBoolean("demo_mode", false))
+            }[span_21](start_span)[span_21](end_span)
             var subscriptionInput by remember {
                 mutableStateOf(prefs.getString("sub_input", "K5432") ?: "K5432")
-            }
-            var isConnected by remember { mutableStateOf(prefs.getBoolean("is_connected", false)) }
-            var activeUser by remember { mutableStateOf<UserConfig?>(null) }
-            var activeServer by remember { mutableStateOf<ServerConfig?>(null) }
+            }[span_22](start_span)[span_22](end_span)
+            var isConnected by remember {
+                mutableStateOf(prefs.getBoolean("is_connected", false))
+            }[span_23](start_span)[span_23](end_span)
+            var activeUser by remember { mutableStateOf<UserConfig?>(null) }[span_24](start_span)[span_24](end_span)
+            var activeServer by remember { mutableStateOf<ServerConfig?>(null) }[span_25](start_span)[span_25](end_span)
             var userInfoHeader by remember {
                 mutableStateOf(
                     prefs.getString("user_info_header", "Sin suscripcion cargada")
                         ?: "Sin suscripcion cargada"
                 )
-            }
+            }[span_26](start_span)[span_26](end_span)
             var statusMessage by remember {
                 mutableStateOf(
                     prefs.getString("status_message", "Listo para conectar")
                         ?: "Listo para conectar"
                 )
-            }
+            }[span_27](start_span)[span_27](end_span)
 
             fun startVpnWithConfig(query: String, server: ServerConfig?) {
                 val launch = {
@@ -110,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         .putBoolean("is_connected", true)
                         .putString("status_message", statusMessage)
                         .apply()
-                }
+                }[span_28](start_span)[span_28](end_span)
 
                 val prepareIntent = VpnService.prepare(this@MainActivity)
                 if (prepareIntent != null) {
@@ -118,7 +159,7 @@ class MainActivity : ComponentActivity() {
                     vpnPermissionLauncher.launch(prepareIntent)
                 } else {
                     launch()
-                }
+                }[span_29](start_span)[span_29](end_span)
             }
 
             fun stopVpn() {
@@ -132,7 +173,7 @@ class MainActivity : ComponentActivity() {
                     .putBoolean("is_connected", false)
                     .putString("status_message", statusMessage)
                     .apply()
-            }
+            }[span_30](start_span)[span_30](end_span)
 
             fun refreshSubscription(rawQuery: String, connectAfter: Boolean) {
                 val query = rawQuery.trim()
@@ -157,7 +198,7 @@ class MainActivity : ComponentActivity() {
                         startVpnWithConfig(query, demoServer)
                     }
                     return
-                }
+                }[span_31](start_span)[span_31](end_span)
 
                 if (query.isBlank()) {
                     activeUser = null
@@ -165,7 +206,7 @@ class MainActivity : ComponentActivity() {
                     userInfoHeader = "Sin suscripcion cargada"
                     statusMessage = "Ingresá un usuario o link de suscripción"
                     return
-                }
+                }[span_32](start_span)[span_32](end_span)
 
                 statusMessage = "Consultando panel remoto..."
 
@@ -191,10 +232,11 @@ class MainActivity : ComponentActivity() {
                             return@onSuccess
                         }
 
-                        if (!matchedUser.status.equals("active", ignoreCase = true)) {
+                        val check = validateSubscription(matchedUser)
+                        if (!check.allowed) {
                             activeUser = matchedUser
                             activeServer = null
-                            userInfoHeader = "Usuario ${matchedUser.username} (${matchedUser.status})"
+                            userInfoHeader = check.reason
                             statusMessage = "Conexión bloqueada desde config remota"
                             prefs.edit()
                                 .putString("user_info_header", userInfoHeader)
@@ -213,7 +255,7 @@ class MainActivity : ComponentActivity() {
                         val serverLabel = assignedServer?.let {
                             "${it.name} (${it.host}:${it.port})"
                         } ?: "Sin servidor"
-                        val expLabel = matchedUser.expiresAt.takeIf { it.isNotBlank() } ?: "N/A"
+                        val expLabel = matchedUser.expiresAt?.takeIf { it.isNotBlank() } ?: "N/A"
 
                         userInfoHeader = "${matchedUser.username} | $serverLabel | Vence: $expLabel"
                         statusMessage = "Suscripción validada (v${remoteConfig.version})"
@@ -235,7 +277,7 @@ class MainActivity : ComponentActivity() {
                             .putString("status_message", statusMessage)
                             .apply()
                     }
-                }
+                }[span_33](start_span)[span_33](end_span)
             }
 
             NexoraConnectScreen(
@@ -253,13 +295,29 @@ class MainActivity : ComponentActivity() {
                 onToggleConnection = {
                     if (isConnected) {
                         stopVpn()
-                    } else if (demoMode || activeServer != null) {
-                        startVpnWithConfig(subscriptionInput.trim(), activeServer)
+                    } else if (demoMode) {
+                        val server = activeServer ?: ServerConfig(
+                            id = "demo-1",
+                            name = "Demo Edge",
+                            group = "demo",
+                            protocolMode = "DEMO",
+                            host = "127.0.0.1",
+                            port = 443,
+                            status = "online"
+                        )
+                        startVpnWithConfig(subscriptionInput.trim(), server)
                     } else {
-                        refreshSubscription(subscriptionInput, connectAfter = true)
+                        val user = activeUser
+                        val server = activeServer
+                        val check = user?.let { validateSubscription(it) }
+                        if (user != null && server != null && check?.allowed == true) {
+                            startVpnWithConfig(subscriptionInput.trim(), server)
+                        } else {
+                            refreshSubscription(subscriptionInput, connectAfter = true)
+                        }
                     }
                 }
-            )
+            )[span_34](start_span)[span_34](end_span)[span_35](start_span)[span_35](end_span)
         }
     }
 }
@@ -309,7 +367,7 @@ private fun NexoraConnectScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF10141D)),
-                border = BorderStroke(1.dp, Color(0xFF242C3D))
+                border = BorderStroke(1.dp, Color(0xFF222A3A))
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(
@@ -329,7 +387,7 @@ private fun NexoraConnectScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
                         text = "Link de suscripcion (Marzban) o usuario",
@@ -349,13 +407,13 @@ private fun NexoraConnectScreen(
                             unfocusedTextColor = Color.White,
                             cursorColor = Color(0xFF4DA3FF),
                             focusedBorderColor = Color(0xFF4DA3FF),
-                            unfocusedBorderColor = Color(0xFF3A465E),
+                            unfocusedBorderColor = Color(0xFF2A364E),
                             focusedContainerColor = Color(0xFF161C28),
                             unfocusedContainerColor = Color(0xFF161C28)
                         )
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Button(
                         onClick = onRefreshClick,
@@ -363,7 +421,7 @@ private fun NexoraConnectScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202531))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202533))
                     ) {
                         Text(
                             text = "Actualizar consumo y vencimiento",
@@ -375,7 +433,7 @@ private fun NexoraConnectScreen(
 
                     Text(
                         text = userInfoHeader,
-                        color = Color(0xFF5CA8FF),
+                        color = Color(0xFF5C9EFF),
                         fontSize = 14.sp
                     )
                 }
