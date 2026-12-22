@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
                 var isConnected by remember { mutableStateOf(false) }
                 var statusNote by remember { mutableStateOf("Configuracion cargada") }
                 var expiryText by remember { mutableStateOf("2027-01-31") }
+                var usageText by remember { mutableStateOf("--") }
 
                 val displayHost = if (demoMode) "127.0.0.1:443" else "${config.serverHost.ifBlank { "TU_IP_VPS_B5" }}:${config.serverPort}"
                 val displayServer = if (demoMode) "Demo Edge" else config.serverName.ifBlank { "SERVIDOR B5" }
@@ -123,6 +124,7 @@ class MainActivity : ComponentActivity() {
                                     VpnConfigPrefs.write(this@MainActivity, updated)
                                     config = updated
                                     expiryText = "2027-01-31"
+                                    usageText = if (demoMode) "Ilimitado (Demo)" else "Pendiente API"
                                     statusNote = if (demoMode) "Configuracion demo cargada" else "Suscripcion validada (v1)"
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF252C3A)),
@@ -145,7 +147,7 @@ class MainActivity : ComponentActivity() {
 
                     Text(
                         text = if (demoMode) {
-                            "Modo Demo | $displayServer ($displayHost)"
+                            "Modo Demo | $displayServer ($displayHost) | Vence: $expiryText"
                         } else {
                             "${subInput.ifBlank { "K5432" }} | $displayServer ($displayHost) | Vence: $expiryText"
                         },
@@ -189,6 +191,12 @@ class MainActivity : ComponentActivity() {
                     Text(
                         text = statusNote,
                         color = Color(0xFFB8C2D1),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Consumo: $usageText",
+                        color = Color(0xFF8D99AE),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
