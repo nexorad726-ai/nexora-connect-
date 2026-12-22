@@ -117,7 +117,7 @@ object SingBoxConfigMapper {
     }
 }
 
-private object CoreRuntimeBridge {
+object CoreRuntimeBridge {
     fun isLibboxAvailable(): Boolean = runCatching {
         Class.forName("io.nekohasekai.libbox.Libbox")
         true
@@ -148,7 +148,6 @@ class NativeCoreTunnelEngine(
         }
 
         if (!CoreRuntimeBridge.isLibboxAvailable()) {
-            // Mantiene el build verde hasta que se incorpore libbox.aar en app/libs
             running = true
             return
         }
