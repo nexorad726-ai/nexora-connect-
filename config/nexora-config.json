@@ -8,7 +8,11 @@
       "protocol_mode": "SSH_DIRECT",
       "host": "TU_IP_VPS_B5",
       "port": 443,
-      "status": "online"
+      "status": "online",
+      "sni": "",
+      "public_key": "",
+      "short_id": "",
+      "path": ""
     },
     {
       "id": "srv-a1",
@@ -17,7 +21,11 @@
       "protocol_mode": "SSH_DIRECT",
       "host": "TU_IP_VPS_A1",
       "port": 443,
-      "status": "slow"
+      "status": "slow",
+      "sni": "",
+      "public_key": "",
+      "short_id": "",
+      "path": ""
     },
     {
       "id": "srv-d1",
@@ -26,7 +34,11 @@
       "protocol_mode": "SSH_PROXY",
       "host": "TU_IP_VPS_D1",
       "port": 80,
-      "status": "online"
+      "status": "online",
+      "sni": "",
+      "public_key": "",
+      "short_id": "",
+      "path": ""
     }
   ],
   "users": [
@@ -37,7 +49,7 @@
       "assigned_server_id": "srv-b5",
       "allow_manual_switch": false,
       "max_sessions": 1,
-      "subscription_url": ""
+      "sub_url": ""
     }
   ]
 }
