@@ -1,11 +1,21 @@
+package com.nexora.connect
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,11 +23,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    NexoraVpnControls(
+                        subUrl = "",
+                        serverId = "",
+                        serverName = "Nexora Server",
+                        serverHost = "",
+                        serverPort = 443,
+                        protocolMode = "vless",
+                        serverSni = "",
+                        serverPublicKey = "",
+                        serverShortId = "",
+                        serverPath = "/",
+                        authToken = ""
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun NexoraVpnControls(
@@ -33,7 +71,7 @@ fun NexoraVpnControls(
     serverPath: String,
     authToken: String
 ) {
-    val context = LocalContext.current
+    val context: Context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var sessionState by remember { mutableStateOf(VpnSessionPrefs.read(context)) }
@@ -91,7 +129,14 @@ fun NexoraVpnControls(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = serverName)
         Text(text = sessionState.statusMessage)
         Button(
             onClick = {
@@ -99,4 +144,17 @@ fun NexoraVpnControls(
                     stopVpn()
                 } else {
                     val startIntent = buildStartIntent()
-                    val prepareIntent = V
+                    val prepareIntent = VpnService.prepare(context)
+                    if (prepareIntent != null) {
+                        pendingStartIntent = startIntent
+                        vpnPermissionLauncher.launch(prepareIntent)
+                    } else {
+                        startVpn(startIntent)
+                    }
+                }
+            }
+        ) {
+            Text(text = if (sessionState.isConnected) "Desconectar" else "Conectar")
+        }
+    }
+}
