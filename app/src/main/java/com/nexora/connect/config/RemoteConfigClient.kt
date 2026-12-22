@@ -1,8 +1,8 @@
 package com.nexora.connect.config
 
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import org.json.JSONObject
 
 data class ServerConfig(
     val id: String,
@@ -11,7 +11,11 @@ data class ServerConfig(
     val protocolMode: String,
     val host: String,
     val port: Int,
-    val status: String
+    val status: String,
+    val sni: String = "",
+    val publicKey: String = "",
+    val shortId: String = "",
+    val path: String = ""
 )
 
 data class UserConfig(
@@ -20,7 +24,8 @@ data class UserConfig(
     val expiresAt: String,
     val assignedServerId: String,
     val allowManualSwitch: Boolean,
-    val maxSessions: Int
+    val maxSessions: Int,
+    val subUrl: String = ""
 )
 
 data class RemoteConfig(
@@ -30,6 +35,12 @@ data class RemoteConfig(
 )
 
 class RemoteConfigClient(private val configUrl: String) {
+
+    private fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+        if (isNull(key)) return fallback
+        val value = optString(key, fallback).trim()
+        return if (value.equals("null", ignoreCase = true)) fallback else value
+    }
 
     fun fetchConfig(): Result<RemoteConfig> = runCatching {
         val conn = (URL(configUrl).openConnection() as HttpURLConnection).apply {
@@ -60,13 +71,17 @@ class RemoteConfigClient(private val configUrl: String) {
                     val s = serversJson.optJSONObject(i) ?: continue
                     add(
                         ServerConfig(
-                            id = s.optString("id"),
-                            name = s.optString("name"),
-                            group = s.optString("group"),
-                            protocolMode = s.optString("protocol_mode"),
-                            host = s.optString("host"),
+                            id = s.optCleanString("id"),
+                            name = s.optCleanString("name"),
+                            group = s.optCleanString("group"),
+                            protocolMode = s.optCleanString("protocol_mode"),
+                            host = s.optCleanString("host"),
                             port = s.optInt("port", 443),
-                            status = s.optString("status", "offline")
+                            status = s.optCleanString("status", "offline"),
+                            sni = s.optCleanString("sni"),
+                            publicKey = s.optCleanString("public_key"),
+                            shortId = s.optCleanString("short_id"),
+                            path = s.optCleanString("path")
                         )
                     )
                 }
@@ -80,12 +95,13 @@ class RemoteConfigClient(private val configUrl: String) {
                     val u = usersJson.optJSONObject(i) ?: continue
                     add(
                         UserConfig(
-                            username = u.optString("username"),
-                            status = u.optString("status", "blocked"),
-                            expiresAt = u.optString("expires_at"),
-                            assignedServerId = u.optString("assigned_server_id"),
+                            username = u.optCleanString("username"),
+                            status = u.optCleanString("status", "blocked"),
+                            expiresAt = u.optCleanString("expires_at"),
+                            assignedServerId = u.optCleanString("assigned_server_id"),
                             allowManualSwitch = u.optBoolean("allow_manual_switch", false),
-                            maxSessions = u.optInt("max_sessions", 1)
+                            maxSessions = u.optInt("max_sessions", 1),
+                            subUrl = u.optCleanString("sub_url")
                         )
                     )
                 }
