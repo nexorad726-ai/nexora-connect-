@@ -27,3 +27,31 @@ class NoOpTunnelEngine : TunnelEngine {
         // Limpieza de recursos del motor cuando exista uno real
     }
 }
+
+class NativeCoreTunnelEngine(
+    private val onError: (String) -> Unit = {}
+) : TunnelEngine {
+
+    @Volatile
+    private var running = false
+
+    override fun start(tunFd: Int, config: TunnelConfig) {
+        if (tunFd < 0) {
+            onError("Descriptor TUN invalido: $tunFd")
+            return
+        }
+        if (config.serverHost.isBlank()) {
+            onError("Host de servidor vacio para ${config.serverId}")
+            return
+        }
+
+        // TODO: mapear config a JSON/perfil de sing-box o Xray y arrancar libbox/core
+        running = true
+    }
+
+    override fun stop() {
+        if (!running) return
+        // TODO: detener instancia nativa y liberar recursos
+        running = false
+    }
+}
