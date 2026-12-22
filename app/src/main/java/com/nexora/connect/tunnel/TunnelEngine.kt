@@ -117,6 +117,13 @@ object SingBoxConfigMapper {
     }
 }
 
+private object CoreRuntimeBridge {
+    fun isLibboxAvailable(): Boolean = runCatching {
+        Class.forName("io.nekohasekai.libbox.Libbox")
+        true
+    }.getOrDefault(false)
+}
+
 class NativeCoreTunnelEngine(
     private val onError: (String) -> Unit = {}
 ) : TunnelEngine {
@@ -140,7 +147,13 @@ class NativeCoreTunnelEngine(
             return
         }
 
-        // TODO: pasar singBoxJson a libbox / instancia nativa cuando el AAR este incluido
+        if (!CoreRuntimeBridge.isLibboxAvailable()) {
+            // Mantiene el build verde hasta que se incorpore libbox.aar en app/libs
+            running = true
+            return
+        }
+
+        // TODO: invocar instancia real de libbox con singBoxJson y tunFd
         running = true
     }
 
